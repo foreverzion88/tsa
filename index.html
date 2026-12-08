@@ -306,7 +306,7 @@
           </div>
         </div>
 
-        <div id="scheduleCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
+        <div id="scheduleCardsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
       </div>
     </section>
 
@@ -10601,25 +10601,68 @@
 
     function buildGamesFromSchedule(scheduleGames) {
       return scheduleGames.map((sg, idx) => {
-        const margin = sg.spreadVal != null ? Math.abs(sg.spreadVal) : 4.5;
+        const awRaw = String(sg.away || '').trim().toUpperCase();
+        const hmRaw = String(sg.home || '').trim().toUpperCase();
+        const awT = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[awRaw]) || awRaw;
+        const hmT = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[hmRaw]) || hmRaw;
+        const awMeta = (typeof ALL30_META_2627 !== 'undefined' && ALL30_META_2627[awT]) || (typeof TEAM_OVERVIEW_DB_2627 !== 'undefined' && TEAM_OVERVIEW_DB_2627[awT]) || {};
+        const hmMeta = (typeof ALL30_META_2627 !== 'undefined' && ALL30_META_2627[hmT]) || (typeof TEAM_OVERVIEW_DB_2627 !== 'undefined' && TEAM_OVERVIEW_DB_2627[hmT]) || {};
+
+        const parseNrtg = (m) => {
+          const val = parseFloat(String(m.nrtg || '').replace('+', ''));
+          if (!isNaN(val)) return val;
+          const o = parseFloat(m.ortg), d = parseFloat(m.drtg);
+          return (!isNaN(o) && !isNaN(d)) ? (o - d) : 0;
+        };
+        // Home-court baseline +2.2 pts + Net Rating differential
+        const awNrtg = parseNrtg(awMeta);
+        const hmNrtg = parseNrtg(hmMeta);
+        const modelHomeDiff = (hmNrtg - awNrtg) + 2.2;
+        let favTeam = modelHomeDiff >= 0 ? hmT : awT;
+        let margin = Math.max(1.5, Math.min(18.5, +(Math.abs(modelHomeDiff)).toFixed(1)));
+
+        // If sportsbook spread details are available (e.g. "SA -6.5"), respect market fav & blend margin
+        const oddsTxt = String(sg.dkOdds || '').trim();
+        const mSpread = oddsTxt.match(/^([A-Z]{2,4})\s+([+-]?\d+(?:\.\d+)?)/i);
+        if (mSpread) {
+          const rawTeam = mSpread[1].toUpperCase();
+          const normTeam = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[rawTeam]) || rawTeam;
+          const spNum = parseFloat(mSpread[2]);
+          if (!isNaN(spNum)) {
+            favTeam = spNum <= 0 ? normTeam : (normTeam === awT ? hmT : awT);
+            const mktMargin = Math.abs(spNum);
+            const modelFavMargin = favTeam === hmT ? modelHomeDiff : -modelHomeDiff;
+            margin = Math.max(1.5, +(mktMargin * 0.55 + Math.max(0.5, modelFavMargin) * 0.45).toFixed(1));
+          }
+        } else if (sg.spreadVal != null && !isNaN(sg.spreadVal)) {
+          const spV = Number(sg.spreadVal);
+          if (spV < 0) favTeam = hmT; // ESPN spreadVal < 0 means home favored
+          margin = Math.max(1.5, +(Math.abs(spV) * 0.55 + Math.abs(modelHomeDiff) * 0.45).toFixed(1));
+        }
+
         const mlProb = +(100 / (1 + Math.pow(10, -(margin * 30.4 / 400)))).toFixed(2);
+        const mktLineMargin = mSpread ? Math.abs(parseFloat(mSpread[2])) : (sg.spreadVal != null ? Math.abs(Number(sg.spreadVal)) : margin);
+        const impliedMl = +(Math.min(88, Math.max(50, 50 + mktLineMargin * 2.8))).toFixed(1);
+        const evDiff = +(mlProb - impliedMl).toFixed(1);
         const totalVal = sg.ouVal || 224.5;
         const altTot = Math.round((totalVal - 12.5) * 2) / 2;
+        const altSpreadVal = Math.max(0.5, +(10.5 - margin).toFixed(1));
         return {
-          id: `sched_${idx}_${sg.away}_${sg.home}`,
+          id: `sched_${idx}_${awT}_${hmT}`,
           awayId: sg.awayId || null,
           homeId: sg.homeId || null,
-          matchup: sg.matchup, time: sg.time, fav: sg.home, projMargin: margin,
-          mlPick: `${sg.home} ML`, mlProb,
+          matchup: `${awT} @ ${hmT}`, time: sg.time, fav: favTeam, projMargin: margin,
+          mlPick: `${favTeam} ML`, mlProb, impliedMl,
+          evPct: `${evDiff >= 0 ? '+' : ''}${evDiff}%`,
           gameStatus: sg.status || 'UPCOMING',
-          finalScoreStr: sg.awayScore != null && sg.homeScore != null ? `${sg.away} ${sg.awayScore} - ${sg.home} ${sg.homeScore}` : '',
+          finalScoreStr: sg.awayScore != null && sg.homeScore != null ? `${awT} ${sg.awayScore} - ${hmT} ${sg.homeScore}` : '',
           mlVerdict: sg.status === 'FINAL' ? 'FINAL' : mlProb >= 78 ? 'PASS (-250+)' : 'BUY',
-          dkSide: sg.dkOdds || `${sg.home} (Line Pending)`,
-          altSpread: `${sg.home} +5.5`, altSpreadProb: 80.50,
-          plusSpread: `${sg.home} +5.5`, plusSpreadProb: 80.50,
+          dkSide: sg.dkOdds || `${favTeam} -${margin.toFixed(1)}`,
+          altSpread: `${favTeam} +${altSpreadVal.toFixed(1)}`, altSpreadProb: 80.50,
+          plusSpread: `${favTeam} +${altSpreadVal.toFixed(1)}`, plusSpreadProb: 80.50,
           dkTotal: sg.dkTotal || 'O/U Pending',
           altTotal: `Over ${altTot.toFixed(1)}`, altTotalProb: 80.35, projTotal: totalVal,
-          luckTag: sg.status === 'FINAL' ? `Final: ${sg.away} ${sg.awayScore} - ${sg.home} ${sg.homeScore}` : 'Live Multi-Source Synced',
+          luckTag: sg.status === 'FINAL' ? `Final: ${awT} ${sg.awayScore} - ${hmT} ${sg.homeScore}` : 'Live Multi-Source Synced',
           e1Notes: `${sg.detail || 'Scheduled'} | ${sg.status}`,
           awayStarters: 'Syncing live 2026-27 roster...',
           awayBench: 'Syncing live active bench...',
@@ -11665,49 +11708,184 @@
       if (state.activeTab === 'sheets' && typeof renderTsaSheets === 'function') renderTsaSheets();
     }
 
+    function getScheduleWeekNumber(ymd) {
+      // Anchor: 2026-12-07..2026-12-13 = Week 14 (2026-11-30..2026-12-06 = Week 13, etc.)
+      const anchor = new Date('2026-12-07T12:00:00');
+      const cur = new Date((ymd || '2026-12-07') + 'T12:00:00');
+      const diffDays = Math.floor((cur.getTime() - anchor.getTime()) / 86400000);
+      return Math.max(1, 14 + Math.floor(diffDays / 7));
+    }
+
+    function syncScheduleNavLabels() {
+      const isWk = ['nfl', 'cfb', 'soccer'].includes(state.scheduleSport);
+      const wk = getScheduleWeekNumber(state.selectedDate);
+      const curWk = getScheduleWeekNumber(formatDateYmd(new Date()));
+      const prevB = document.getElementById('prevDayBtn');
+      const yestB = document.getElementById('yesterdayBtn');
+      const todB = document.getElementById('todayBtn');
+      const tomB = document.getElementById('tomorrowBtn');
+      const nextB = document.getElementById('nextDayBtn');
+      if (isWk) {
+        if (prevB) prevB.innerHTML = `&larr; Week ${Math.max(1, wk - 1)}`;
+        if (yestB) yestB.textContent = `Week ${Math.max(1, curWk - 1)}`;
+        if (todB) todB.textContent = `Week ${curWk}`;
+        if (tomB) tomB.textContent = `Week ${curWk + 1}`;
+        if (nextB) nextB.innerHTML = `Week ${wk + 1} &rarr;`;
+      } else {
+        if (prevB) prevB.innerHTML = '&larr; Prev';
+        if (yestB) yestB.textContent = 'Yesterday';
+        if (todB) todB.textContent = 'Today';
+        if (tomB) tomB.textContent = 'Tomorrow';
+        if (nextB) nextB.innerHTML = 'Next &rarr;';
+      }
+    }
+
     function renderScheduleSlab() {
       const isWk = ['nfl', 'cfb', 'soccer'].includes(state.scheduleSport);
+      const wk = getScheduleWeekNumber(state.selectedDate);
+      syncScheduleNavLabels();
       const socLgObj = typeof SOCCER_LEAGUES_META !== 'undefined' ? SOCCER_LEAGUES_META.find(l => l.id === (state.soccerLeague || 'all')) : null;
-      const sportTitle = state.scheduleSport === 'nfl' ? 'NFL Weekly'
-        : state.scheduleSport === 'cfb' ? 'CFB Weekly'
-        : state.scheduleSport === 'soccer' ? `Soccer Weekly (${socLgObj ? socLgObj.label : 'All Leagues'})`
+      const sportTitle = state.scheduleSport === 'nfl' ? `NFL Week ${wk}`
+        : state.scheduleSport === 'cfb' ? `CFB Week ${wk}`
+        : state.scheduleSport === 'soccer' ? `Soccer Week ${wk} (${socLgObj ? socLgObj.label : 'All Leagues'})`
         : state.scheduleSport.toUpperCase();
       document.getElementById('scheduleTitle').textContent = `${sportTitle} Schedule & Scores`;
 
+      const prevSp = state.activeSport;
+      state.activeSport = state.scheduleSport;
+      const slateGamesPool = typeof getActiveGames === 'function' ? getActiveGames() : [];
+      state.activeSport = prevSp;
+
+      // If no live games came back for weekly sports, fall back to that sport's weekly slate pool
+      const displayGames = (state.scheduleGames && state.scheduleGames.length)
+        ? state.scheduleGames
+        : (isWk ? slateGamesPool.map(sg => {
+            const p = String(sg.matchup || '').split('@').map(s => s.trim().toUpperCase());
+            return {
+              id: sg.id, matchup: sg.matchup, away: p[0] || 'AWAY', home: p[1] || 'HOME',
+              awayScore: null, homeScore: null, status: 'UPCOMING',
+              detail: `Week ${wk} • ${sg.time || ''}`, time: sg.time || 'TBD',
+              dkOdds: sg.dkSide, dkTotal: sg.dkTotal, _slateRef: sg
+            };
+          }) : []);
+
       const grid = document.getElementById('scheduleCardsGrid');
-      if (!state.scheduleGames.length) {
-        grid.innerHTML = `<div class="col-span-full rounded-lg border border-slate-800 bg-slate-900/60 p-6 text-center text-xs text-slate-400">No ${sportTitle} games found for ${formatDisplayDate(state.selectedDate)}. Pick another date or click <strong>Sync</strong>.</div>`;
+      if (!displayGames.length) {
+        grid.innerHTML = `<div class="col-span-full rounded-lg border border-slate-800 bg-slate-900/60 p-6 text-center text-xs text-slate-400">No ${sportTitle} games found for ${formatDisplayDate(state.selectedDate)}. Pick another ${isWk ? 'week' : 'date'} or click <strong>Sync</strong>.</div>`;
         return;
       }
 
-      grid.innerHTML = state.scheduleGames.map(g => {
+      grid.innerHTML = displayGames.map((g, idx) => {
+        const awayRaw = String(g.away || String(g.matchup || '').split('@')[0] || 'AWAY').trim().toUpperCase();
+        const homeRaw = String(g.home || String(g.matchup || '').split('@')[1] || 'HOME').trim().toUpperCase();
+        const awayT = TEAM_ABBR_ALIASES[awayRaw] || awayRaw;
+        const homeT = TEAM_ABBR_ALIASES[homeRaw] || homeRaw;
+
+        const matchedSlate = g._slateRef || slateGamesPool.find(sg => {
+          const p = String(sg.matchup || '').split('@').map(s => (TEAM_ABBR_ALIASES[s.trim().toUpperCase()] || s.trim().toUpperCase()));
+          return (p[0] === awayT && p[1] === homeT) || sg.matchup === `${awayT} @ ${homeT}`;
+        });
+
+        const stPrev = state.activeSport;
+        state.activeSport = state.scheduleSport;
+        const awOv = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(awayT) : {};
+        const hmOv = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(homeT) : {};
+        state.activeSport = stPrev;
+
+        const getL5S = (ov) => {
+          const logs = Array.isArray(ov?.l10Logs) ? ov.l10Logs.slice(0, 5) : [];
+          if (logs.length >= 5) {
+            const w = logs.filter(l => String(l.res || '').startsWith('W')).length;
+            return `${w}-${5 - w}`;
+          }
+          const m = String(ov?.l10 || '5-5').match(/(\d+)-(\d+)/);
+          const w10 = m ? Number(m[1]) : 5;
+          const w5 = Math.max(0, Math.min(5, Math.round(w10 / 2)));
+          return `${w5}-${5 - w5}`;
+        };
+        const awL5 = getL5S(awOv);
+        const hmL5 = getL5S(hmOv);
+
         const isFinal = g.status === 'FINAL';
         const isLive = g.status === 'LIVE';
-        const awayWon = isFinal && g.awayScore > g.homeScore;
-        const homeWon = isFinal && g.homeScore > g.awayScore;
         const statusPill = isFinal
-          ? `<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">FINAL</span>`
+          ? `<span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">FINAL ${g.awayScore ?? 0}-${g.homeScore ?? 0}</span>`
           : isLive
-            ? `<span class="rounded bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">LIVE</span>`
-            : `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">${g.time}</span>`;
+            ? `<span class="rounded bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-bold text-rose-300">LIVE ${g.awayScore ?? 0}-${g.homeScore ?? 0}</span>`
+            : `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">${isWk ? `Wk ${wk} • ` : ''}${g.time || 'TBD'}</span>`;
+
+        const favT = String(matchedSlate?.fav || homeT).toUpperCase();
+        const rawTrue = Number(matchedSlate?.mlProb) || 58.5;
+        const homeTrue = favT === homeT ? rawTrue : +(100 - rawTrue).toFixed(1);
+        const awayTrue = +(100 - homeTrue).toFixed(1);
+        const rawImp = matchedSlate?.impliedMl != null ? Number(matchedSlate.impliedMl) : +(rawTrue - 3.8).toFixed(1);
+        const homeImp = favT === homeT ? rawImp : +(100 - rawImp).toFixed(1);
+        const awayImp = +(100 - homeImp).toFixed(1);
+
+        const dkSideStr = matchedSlate?.dkSide || g.dkOdds || `${favT} ML`;
+        const dkTotStr = matchedSlate?.dkTotal || g.dkTotal || (g.ouVal ? `O/U ${g.ouVal}` : 'O/U --');
+        const safeTotStr = matchedSlate?.altTotal || dkTotStr;
+
+        const cleanP = (s, fb) => {
+          const txt = String(s || '').replace(/\s*\([^)]+\)/, '').trim();
+          return txt && txt !== '--' ? txt : fb;
+        };
+        const awPrimary = cleanP(awOv?.leaders?.pts, `${awayT} Leader`);
+        const hmPrimary = cleanP(hmOv?.leaders?.pts, `${homeT} Leader`);
+
+        const gidAttr = matchedSlate?.id || `sched_${state.scheduleSport}_${idx}`;
+        const scoreAwHtml = g.awayScore !== null ? `<span class="ml-1 text-emerald-400 font-black">(${g.awayScore})</span>` : '';
+        const scoreHmHtml = g.homeScore !== null ? `<span class="ml-1 text-emerald-400 font-black">(${g.homeScore})</span>` : '';
 
         return `
-          <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-3 flex flex-col justify-between gap-2 hover:border-slate-700 transition">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-[11px] font-medium text-slate-400 truncate">${g.detail || g.matchup}</span>
-              ${statusPill}
-            </div>
-            <div class="space-y-1 text-xs">
-              <div class="flex items-center justify-between">
-                <span class="${awayWon ? 'font-bold text-white' : 'font-semibold text-slate-300'}">${g.away}</span>
-                <span class="tabular-nums ${awayWon ? 'font-extrabold text-emerald-400' : 'font-semibold text-slate-400'}">${g.awayScore !== null ? g.awayScore : '—'}</span>
+          <div data-sched-sport="${state.scheduleSport}" data-sched-gid="${gidAttr}" data-sched-away="${awayT}" data-sched-home="${homeT}" data-sched-time="${g.time || 'TBD'}" data-sched-dks="${dkSideStr}" data-sched-dkt="${dkTotStr}" class="sched-matchup-card cursor-pointer rounded-xl border border-slate-800 bg-slate-900/75 hover:border-cyan-400/70 hover:bg-slate-900 p-4 space-y-2.5 transition font-sans">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-1.5">
+                ${statusPill}
+                <span class="text-[11px] text-slate-400 truncate max-w-[140px]">${g.detail || ''}</span>
               </div>
-              <div class="flex items-center justify-between">
-                <span class="${homeWon ? 'font-bold text-white' : 'font-semibold text-slate-300'}">${g.home}</span>
-                <span class="tabular-nums ${homeWon ? 'font-extrabold text-emerald-400' : 'font-semibold text-slate-400'}">${g.homeScore !== null ? g.homeScore : '—'}</span>
+              <span class="text-cyan-400 font-bold text-[11px] shrink-0">Open Matchup &rarr;</span>
+            </div>
+
+            <!-- Centered Two-Sided Teams + Last 5 -->
+            <div class="grid grid-cols-3 items-center text-center gap-2 border-y border-slate-800/80 py-2">
+              <div>
+                <div class="text-base font-extrabold text-white tracking-tight">${awayT}${scoreAwHtml}</div>
+                <div class="text-xs font-semibold text-slate-300 mt-0.5">L5: <span class="text-cyan-300">${awL5}</span></div>
+              </div>
+              <div class="space-y-0.5">
+                <div class="text-[10px] uppercase tracking-wider font-bold text-slate-400">@</div>
+                <div class="inline-block rounded-md bg-slate-800/90 border border-slate-700 px-2 py-0.5 text-[11px] font-bold text-cyan-300">${dkSideStr}</div>
+              </div>
+              <div>
+                <div class="text-base font-extrabold text-white tracking-tight">${homeT}${scoreHmHtml}</div>
+                <div class="text-xs font-semibold text-slate-300 mt-0.5">L5: <span class="text-cyan-300">${hmL5}</span></div>
               </div>
             </div>
-            ${g.dkOdds ? `<div class="border-t border-slate-800 pt-1.5 text-[10px] text-slate-400 flex justify-between"><span>${g.dkOdds}</span><span>${g.dkTotal || ''}</span></div>` : ''}
+
+            <!-- Centered Side-by-Side Probabilities -->
+            <div class="grid grid-cols-2 gap-2 text-center text-[11px] tabular-nums">
+              <div class="rounded-lg bg-slate-950/75 border border-slate-800/80 p-1.5">
+                <div class="text-[10px] text-slate-400 font-medium">Implied Prob (DK)</div>
+                <div class="mt-0.5 font-bold text-slate-200">${awayT} ${awayImp.toFixed(1)}% &bull; ${homeT} ${homeImp.toFixed(1)}%</div>
+              </div>
+              <div class="rounded-lg bg-slate-950/75 border border-emerald-500/30 p-1.5">
+                <div class="text-[10px] text-emerald-300 font-medium">TSA True Prob</div>
+                <div class="mt-0.5 font-extrabold text-emerald-400">${awayT} ${awayTrue.toFixed(1)}% &bull; ${homeT} ${homeTrue.toFixed(1)}%</div>
+              </div>
+            </div>
+
+            <!-- Centered DK Market O/U & Primary Matchup -->
+            <div class="rounded-lg bg-slate-950/70 border border-slate-800/80 px-2.5 py-1.5 text-center space-y-1">
+              <div class="flex items-center justify-center gap-2.5 text-[11px] font-semibold">
+                <span class="text-slate-300">DK Market: <strong class="text-white">${dkTotStr}</strong></span>
+                <span class="text-slate-600">|</span>
+                <span class="text-emerald-400 font-bold">Safe: ${safeTotStr}</span>
+              </div>
+              <div class="text-[11px] text-slate-300 border-t border-slate-800/70 pt-1">
+                <span class="text-slate-400">Primary Matchup:</span> <strong class="text-white">${awPrimary}</strong> <span class="text-cyan-400 font-bold">vs</span> <strong class="text-white">${hmPrimary}</strong>
+              </div>
+            </div>
           </div>
         `;
       }).join('');
@@ -12708,8 +12886,22 @@
       const isNflOv = ovSport === 'nfl' || ovSport === 'cfb';
       const isSocOv = ovSport === 'soccer';
       const isBballOv = !isNflOv && !isSocOv;
-      const awNfl = isNflOv ? ((typeof NFL_32_META_2627 !== 'undefined' ? NFL_32_META_2627[awayT] : null) || (typeof CFB_30_META_2627 !== 'undefined' ? CFB_30_META_2627[awayT] : null) || {}) : {};
-      const hmNfl = isNflOv ? ((typeof NFL_32_META_2627 !== 'undefined' ? NFL_32_META_2627[homeT] : null) || (typeof CFB_30_META_2627 !== 'undefined' ? CFB_30_META_2627[homeT] : null) || {}) : {};
+      const mapFbMeta = (tm) => {
+        if (typeof NFL_32_META_2627 !== 'undefined' && NFL_32_META_2627[tm]) return NFL_32_META_2627[tm];
+        if (typeof CFB_30_META_2627 !== 'undefined' && CFB_30_META_2627[tm]) {
+          const d = CFB_30_META_2627[tm];
+          return {
+            totalYds: String(d.tot), passYds: String(d.pass), rushYds: String(d.rush),
+            thirdDown: `${d.third}%`, redZone: `${d.rz}%`, toMargin: String(d.to),
+            ydsAllowed: String(d.yalw),
+            offEpa: `${(d.ppg - d.oppg) >= 0 ? '+' : ''}${((d.ppg - d.oppg) / 60).toFixed(2)}`,
+            defEpa: `${(d.oppg - 22) >= 0 ? '+' : ''}${((d.oppg - 22) / 60).toFixed(2)}`
+          };
+        }
+        return {};
+      };
+      const awNfl = isNflOv ? mapFbMeta(awayT) : {};
+      const hmNfl = isNflOv ? mapFbMeta(homeT) : {};
       const awSoc = isSocOv && typeof SOCCER_META_2627 !== 'undefined' ? (SOCCER_META_2627[awayT] || {}) : {};
       const hmSoc = isSocOv && typeof SOCCER_META_2627 !== 'undefined' ? (SOCCER_META_2627[homeT] || {}) : {};
 
@@ -13077,36 +13269,30 @@
               </div>
             </div>`;
         })() : ovSport === 'cfb' && typeof CFB_30_META_2627 !== 'undefined' ? (() => {
-          const cfbEntries = Object.entries(CFB_30_META_2627).map(([tm, d]) => ({
-            tm, ...d, rkN: parseInt(String(d.lrk).replace(/[^0-9]/g, ''), 10) || 99
-          })).sort((a, b) => a.rkN - b.rkN);
+          const cfbEntries = Object.entries(CFB_30_META_2627).map(([tm, d], idx) => ({ tm, ...d, rkN: idx + 1 }));
           return `
             <div class="rounded-xl border border-slate-800 bg-panel p-2.5 space-y-1.5">
-              <div class="text-[11px] font-bold text-emerald-300 border-b border-slate-800 pb-1">2026–27 CFB Top 30 Rankings &amp; Standings</div>
+              <div class="text-[11px] font-bold text-emerald-300 border-b border-slate-800 pb-1">2026–27 CFB Top 30 Rankings &amp; Efficiency</div>
               <div class="max-h-72 overflow-y-auto pr-1 grid grid-cols-1 md:grid-cols-2 gap-1 text-[10px] tabular-nums">
-                ${cfbEntries.map(s => `<div class="flex items-center justify-between rounded px-2 py-1 ${(s.tm === awayT || s.tm === homeT) ? 'bg-emerald-500/15 border border-emerald-500/40 font-bold text-white' : 'text-slate-300'}"><span>${s.rkN}. ${s.name} (${s.tm}) &bull; ${s.conf}</span><span>${s.rec}</span></div>`).join('')}
+                ${cfbEntries.map(s => `<div class="flex items-center justify-between rounded px-2 py-1 ${(s.tm === awayT || s.tm === homeT) ? 'bg-emerald-500/15 border border-emerald-500/40 font-bold text-white' : 'text-slate-300'}"><span>${s.rkN}. ${s.name} (${s.tm})</span><span>${s.ppg} PPG | ${s.tot} Yds</span></div>`).join('')}
               </div>
             </div>`;
         })() : ovSport === 'ncaab' && typeof NCAAB_30_META_2627 !== 'undefined' ? (() => {
-          const ncEntries = Object.entries(NCAAB_30_META_2627).map(([tm, d]) => ({
-            tm, ...d, rkN: parseInt(String(d.lrk).replace(/[^0-9]/g, ''), 10) || 99
-          })).sort((a, b) => a.rkN - b.rkN);
+          const ncEntries = Object.entries(NCAAB_30_META_2627).map(([tm, d], idx) => ({ tm, ...d, rkN: idx + 1 }));
           return `
             <div class="rounded-xl border border-slate-800 bg-panel p-2.5 space-y-1.5">
               <div class="text-[11px] font-bold text-emerald-300 border-b border-slate-800 pb-1">2026–27 NCAAB Top 30 Standings</div>
               <div class="max-h-72 overflow-y-auto pr-1 grid grid-cols-1 md:grid-cols-2 gap-1 text-[10px] tabular-nums">
-                ${ncEntries.map(s => `<div class="flex items-center justify-between rounded px-2 py-1 ${(s.tm === awayT || s.tm === homeT) ? 'bg-emerald-500/15 border border-emerald-500/40 font-bold text-white' : 'text-slate-300'}"><span>${s.rkN}. ${s.name} (${s.tm}) &bull; ${s.conf}</span><span>${s.rec} | ${s.nrtg}</span></div>`).join('')}
+                ${ncEntries.map(s => `<div class="flex items-center justify-between rounded px-2 py-1 ${(s.tm === awayT || s.tm === homeT) ? 'bg-emerald-500/15 border border-emerald-500/40 font-bold text-white' : 'text-slate-300'}"><span>${s.rkN}. ${s.name} (${s.tm})</span><span>${s.ppg} PPG | ${s.nrtg}</span></div>`).join('')}
               </div>
             </div>`;
         })() : ovSport === 'wnba' && typeof WNBA_12_META_2627 !== 'undefined' ? (() => {
-          const wEntries = Object.entries(WNBA_12_META_2627).map(([tm, d]) => ({
-            tm, ...d, rkN: parseInt(String(d.lrk).replace(/[^0-9]/g, ''), 10) || 99
-          })).sort((a, b) => a.rkN - b.rkN);
+          const wEntries = Object.entries(WNBA_12_META_2627).map(([tm, d], idx) => ({ tm, ...d, rkN: idx + 1 }));
           return `
             <div class="rounded-xl border border-slate-800 bg-panel p-2.5 space-y-1.5">
               <div class="text-[11px] font-bold text-emerald-300 border-b border-slate-800 pb-1">WNBA 12-Team Standings</div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-1 text-[10px] tabular-nums">
-                ${wEntries.map(s => `<div class="flex items-center justify-between rounded px-2 py-1 ${(s.tm === awayT || s.tm === homeT) ? 'bg-emerald-500/15 border border-emerald-500/40 font-bold text-white' : 'text-slate-300'}"><span>${s.rkN}. ${s.name} (${s.tm}) &bull; ${s.conf}</span><span>${s.rec} | ${s.nrtg}</span></div>`).join('')}
+                ${wEntries.map(s => `<div class="flex items-center justify-between rounded px-2 py-1 ${(s.tm === awayT || s.tm === homeT) ? 'bg-emerald-500/15 border border-emerald-500/40 font-bold text-white' : 'text-slate-300'}"><span>${s.rkN}. ${s.name} (${s.tm})</span><span>${s.ppg} PPG | ${s.nrtg}</span></div>`).join('')}
               </div>
             </div>`;
         })() : isSocOv && typeof SOCCER_META_2627 !== 'undefined' ? `
@@ -13392,8 +13578,22 @@
       const isSocNotes = notesSport === 'soccer';
       const isBballNotes = !isFbNotes && !isSocNotes;
       const sportUpperLabel = notesSport.toUpperCase();
-      const awFb = isFbNotes && typeof NFL_32_META_2627 !== 'undefined' ? (NFL_32_META_2627[awayT] || (typeof CFB_30_META_2627 !== 'undefined' ? CFB_30_META_2627[awayT] : null) || {}) : {};
-      const hmFb = isFbNotes && typeof NFL_32_META_2627 !== 'undefined' ? (NFL_32_META_2627[homeT] || (typeof CFB_30_META_2627 !== 'undefined' ? CFB_30_META_2627[homeT] : null) || {}) : {};
+      const mapFbMeta = (tm) => {
+        if (typeof NFL_32_META_2627 !== 'undefined' && NFL_32_META_2627[tm]) return NFL_32_META_2627[tm];
+        if (typeof CFB_30_META_2627 !== 'undefined' && CFB_30_META_2627[tm]) {
+          const d = CFB_30_META_2627[tm];
+          return {
+            totalYds: String(d.tot), passYds: String(d.pass), rushYds: String(d.rush),
+            thirdDown: `${d.third}%`, redZone: `${d.rz}%`, toMargin: String(d.to),
+            ydsAllowed: String(d.yalw),
+            offEpa: `${(d.ppg - d.oppg) >= 0 ? '+' : ''}${((d.ppg - d.oppg) / 60).toFixed(2)}`,
+            defEpa: `${(d.oppg - 22) >= 0 ? '+' : ''}${((d.oppg - 22) / 60).toFixed(2)}`
+          };
+        }
+        return {};
+      };
+      const awFb = isFbNotes ? mapFbMeta(awayT) : {};
+      const hmFb = isFbNotes ? mapFbMeta(homeT) : {};
       const awSoc = isSocNotes && typeof SOCCER_META_2627 !== 'undefined' ? (SOCCER_META_2627[awayT] || {}) : {};
       const hmSoc = isSocNotes && typeof SOCCER_META_2627 !== 'undefined' ? (SOCCER_META_2627[homeT] || {}) : {};
 
@@ -19400,11 +19600,46 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       document.getElementById('calcSpread').addEventListener('input', updateQuickCalculator);
 
       // Schedule Navigation
-      document.getElementById('prevDayBtn').addEventListener('click', () => fetchScheduleForDate(shiftDateYmd(state.selectedDate, -1)));
-      document.getElementById('nextDayBtn').addEventListener('click', () => fetchScheduleForDate(shiftDateYmd(state.selectedDate, 1)));
-      document.getElementById('yesterdayBtn').addEventListener('click', () => fetchScheduleForDate(shiftDateYmd(formatDateYmd(new Date()), -1)));
+      const isWkSched = () => ['nfl', 'cfb', 'soccer'].includes(state.scheduleSport);
+      document.getElementById('prevDayBtn').addEventListener('click', () => fetchScheduleForDate(shiftDateYmd(state.selectedDate, isWkSched() ? -7 : -1)));
+      document.getElementById('nextDayBtn').addEventListener('click', () => fetchScheduleForDate(shiftDateYmd(state.selectedDate, isWkSched() ? 7 : 1)));
+      document.getElementById('yesterdayBtn').addEventListener('click', () => fetchScheduleForDate(shiftDateYmd(formatDateYmd(new Date()), isWkSched() ? -7 : -1)));
       document.getElementById('todayBtn').addEventListener('click', () => fetchScheduleForDate(formatDateYmd(new Date())));
-      document.getElementById('tomorrowBtn').addEventListener('click', () => fetchScheduleForDate(shiftDateYmd(formatDateYmd(new Date()), 1)));
+      document.getElementById('tomorrowBtn').addEventListener('click', () => fetchScheduleForDate(shiftDateYmd(formatDateYmd(new Date()), isWkSched() ? 7 : 1)));
+
+      document.getElementById('scheduleCardsGrid')?.addEventListener('click', (e) => {
+        const card = e.target.closest('.sched-matchup-card');
+        if (!card) return;
+        const sp = card.dataset.schedSport || 'nba';
+        const gid = card.dataset.schedGid;
+        const awayT = card.dataset.schedAway || 'AWAY';
+        const homeT = card.dataset.schedHome || 'HOME';
+        state.activeSport = sp;
+        state.activeTab = 'moneyline';
+        const pool = getActiveGames();
+        let targetG = pool.find(x => x.id === gid || x.matchup === `${awayT} @ ${homeT}`);
+        if (!targetG) {
+          targetG = {
+            id: gid, sport: sp, matchup: `${awayT} @ ${homeT}`, time: card.dataset.schedTime || 'TBD',
+            fav: homeT, projMargin: 3.5, mlPick: `${homeT} ML`, mlProb: 58.5, impliedMl: 54.7,
+            mlVerdict: sp === 'nba' || sp === 'wnba' || sp === 'ncaab' ? 'BUY' : 'HOLD (ENGINE)',
+            dkSide: card.dataset.schedDks || `${homeT} ML`, altSpread: `${homeT} +4.5`, altSpreadProb: 81.5,
+            plusSpread: `${homeT} +4.5`, plusSpreadProb: 81.5,
+            dkTotal: card.dataset.schedDkt || 'O/U --', altTotal: card.dataset.schedDkt || 'Over', altTotalProb: 81.0,
+            projTotal: 0, luckTag: `${sp.toUpperCase()} Schedule Sync`, e1Notes: 'Opened from Schedule & Scores'
+          };
+          if (sp === 'nba') state.nbaGames.unshift(targetG);
+          else if (sp === 'nfl' && typeof NFL_SLATE_GAMES_2627 !== 'undefined') NFL_SLATE_GAMES_2627.unshift(targetG);
+          else if (sp === 'cfb' && typeof CFB_SLATE_GAMES_2627 !== 'undefined') CFB_SLATE_GAMES_2627.unshift(targetG);
+          else if (sp === 'soccer' && typeof SOCCER_SLATE_GAMES_2627 !== 'undefined') SOCCER_SLATE_GAMES_2627.unshift(targetG);
+          else if (sp === 'ncaab' && typeof NCAAB_SLATE_GAMES_2627 !== 'undefined') NCAAB_SLATE_GAMES_2627.unshift(targetG);
+          else if (sp === 'wnba' && typeof WNBA_SLATE_GAMES_2627 !== 'undefined') WNBA_SLATE_GAMES_2627.unshift(targetG);
+        }
+        renderAll();
+        state.gameReadMainTab = 'overview';
+        state.gameReadSubTab = 'all';
+        openGameReadModal(targetG.id);
+      });
       document.getElementById('scheduleDatePicker').addEventListener('change', (e) => { if (e.target.value) fetchScheduleForDate(e.target.value); });
       document.getElementById('refreshScheduleBtn').addEventListener('click', () => fetchScheduleForDate(state.selectedDate));
 
