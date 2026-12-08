@@ -177,6 +177,7 @@
     <div id="scheduleSubTabsBar" class="hidden border-t border-slate-800/80 bg-slate-950/50">
       <div class="mx-auto max-w-[1600px] px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
         <nav id="scheduleSportTabs" class="flex flex-wrap items-center gap-1.5" aria-label="Schedule Sports">
+          <button data-sched-sport="all" type="button" class="sched-sport-tab rounded-lg px-3 py-1 text-xs font-semibold transition"></button>
           <button data-sched-sport="nba" type="button" class="sched-sport-tab rounded-lg px-3 py-1 text-xs font-semibold transition"></button>
           <button data-sched-sport="wnba" type="button" class="sched-sport-tab rounded-lg px-3 py-1 text-xs font-semibold transition"></button>
           <button data-sched-sport="ncaab" type="button" class="sched-sport-tab rounded-lg px-3 py-1 text-xs font-semibold transition"></button>
@@ -322,6 +323,7 @@
           </div>
         </div>
 
+        <div id="scheduleSoccerLeagueBar" class="hidden flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-3"></div>
         <div id="scheduleCardsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
       </div>
     </section>
@@ -11046,6 +11048,62 @@
       badge.textContent = 'Syncing...';
       badge.className = 'rounded-full bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-300';
 
+      if (state.scheduleSport === 'all') {
+        const ymdComp = ymd.replace(/-/g, '');
+        const allSpecs = [
+          { sp: 'nba', path: 'basketball/nba' },
+          { sp: 'ncaab', path: 'basketball/mens-college-basketball' },
+          { sp: 'nfl', path: 'football/nfl' },
+          { sp: 'cfb', path: 'football/college-football' },
+          { sp: 'soccer', path: 'soccer/eng.1' },
+          { sp: 'soccer', path: 'soccer/esp.1' },
+          { sp: 'soccer', path: 'soccer/uefa.champions' }
+        ];
+        const combinedAll = [];
+        await Promise.all(allSpecs.map(async ({ sp, path }) => {
+          try {
+            const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${ymdComp}`);
+            if (!r.ok) return;
+            const d = await r.json();
+            (Array.isArray(d.events) ? d.events : []).forEach(ev => {
+              const comp = ev.competitions?.[0];
+              const awayC = comp?.competitors?.find(c => c.homeAway === 'away');
+              const homeC = comp?.competitors?.find(c => c.homeAway === 'home');
+              const away = awayC ? awayC.team.abbreviation : 'AWY';
+              const home = homeC ? homeC.team.abbreviation : 'HME';
+              if (sp === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
+                if (awayC?.team?.shortDisplayName || awayC?.team?.displayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
+                if (homeC?.team?.shortDisplayName || homeC?.team?.displayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
+              }
+              const stType = ev.status?.type || {};
+              const stateStr = stType.state === 'post' ? 'FINAL' : stType.state === 'in' ? 'LIVE' : 'UPCOMING';
+              const dt = new Date(ev.date);
+              const oddsObj = comp?.odds?.[0] || null;
+              combinedAll.push({
+                _sport: sp,
+                _ts: isNaN(dt.getTime()) ? 9e15 : dt.getTime(),
+                matchup: `${away} @ ${home}`, away, home,
+                awayScore: stateStr === 'UPCOMING' ? null : Number(awayC ? awayC.score : 0),
+                homeScore: stateStr === 'UPCOMING' ? null : Number(homeC ? homeC.score : 0),
+                status: stateStr,
+                detail: stType.shortDetail || (comp?.venue?.fullName || ''),
+                time: isNaN(dt.getTime()) ? 'TBD' : dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+                dkOdds: oddsObj?.details || null,
+                dkTotal: oddsObj?.overUnder ? `O/U ${oddsObj.overUnder}` : null,
+                spreadVal: oddsObj?.spread || null,
+                ouVal: oddsObj?.overUnder || null
+              });
+            });
+          } catch (eAll) {}
+        }));
+        combinedAll.sort((a, b) => (a._ts || 0) - (b._ts || 0));
+        state.scheduleGames = combinedAll;
+        badge.textContent = combinedAll.length ? 'All Sports Live' : 'All Sports Synced';
+        badge.className = 'rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-300';
+        renderAll();
+        return;
+      }
+
       const socLgSched = (state.soccerLeague && state.soccerLeague !== 'all') ? state.soccerLeague : 'eng.1';
       const sportPath = state.scheduleSport === 'nfl' ? 'football/nfl'
         : state.scheduleSport === 'cfb' ? 'football/college-football'
@@ -11073,6 +11131,10 @@
               const homeC = comp && comp.competitors ? comp.competitors.find(c => c.homeAway === 'home') : null;
               const away = awayC ? awayC.team.abbreviation : 'AWY';
               const home = homeC ? homeC.team.abbreviation : 'HME';
+              if (state.scheduleSport === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
+                if (awayC?.team?.shortDisplayName || awayC?.team?.displayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
+                if (homeC?.team?.shortDisplayName || homeC?.team?.displayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
+              }
               const stType = ev.status && ev.status.type ? ev.status.type : {};
               const stateStr = stType.state === 'post' ? 'FINAL' : stType.state === 'in' ? 'LIVE' : 'UPCOMING';
               const dt = new Date(ev.date);
@@ -11355,18 +11417,34 @@
 
     function getGameStatusInfo(g) {
       if (!g) return { status: 'UPCOMING', scoreStr: '', badgeHtml: '' };
-      const rawSt = String(g.gameStatus || '').toUpperCase();
+      const rawSt = String(g.gameStatus || g.status || '').toUpperCase();
       const luck = String(g.luckTag || '');
       const verdict = String(g.mlVerdict || '').toUpperCase();
       let status = 'UPCOMING';
       if (rawSt === 'FINAL' || verdict === 'FINAL' || /^final[:\s]/i.test(luck)) status = 'FINAL';
       else if (rawSt === 'LIVE') status = 'LIVE';
-      const scoreStr = g.finalScoreStr || (/^final[:\s]/i.test(luck) ? luck.replace(/^final[:\s]+/i, '').trim() : '');
+
+      const matchedSched = (typeof state !== 'undefined' && Array.isArray(state.scheduleGames))
+        ? state.scheduleGames.find(sg => sg.matchup === g.matchup)
+        : null;
+      if (matchedSched) {
+        if (matchedSched.status === 'LIVE') status = 'LIVE';
+        else if (matchedSched.status === 'FINAL' && status !== 'LIVE') status = 'FINAL';
+      }
+
+      let scoreStr = g.finalScoreStr || (/^final[:\s]/i.test(luck) ? luck.replace(/^final[:\s]+/i, '').trim() : '');
+      if (!scoreStr && matchedSched && matchedSched.awayScore != null && matchedSched.homeScore != null) {
+        scoreStr = `${matchedSched.away} ${matchedSched.awayScore} - ${matchedSched.home} ${matchedSched.homeScore}`;
+      }
+      if (!scoreStr && g.awayScore != null && g.homeScore != null) {
+        const p = String(g.matchup || '').split('@').map(s => s.trim());
+        scoreStr = `${p[0] || 'AWY'} ${g.awayScore} - ${p[1] || 'HME'} ${g.homeScore}`;
+      }
       let badgeHtml = '';
       if (status === 'FINAL') {
-        badgeHtml = `<span class="rounded border border-slate-600 bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-300">FINAL${scoreStr ? ' (' + scoreStr + ')' : ''}</span>`;
+        badgeHtml = `<span class="rounded border border-slate-600 bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-300">FINAL${scoreStr ? ' &bull; ' + scoreStr : ''}</span>`;
       } else if (status === 'LIVE') {
-        badgeHtml = `<span class="rounded border border-emerald-500/50 bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 animate-pulse">LIVE${scoreStr ? ' (' + scoreStr + ')' : ''}</span>`;
+        badgeHtml = `<span class="rounded border border-rose-500/60 bg-rose-500/20 px-2 py-0.5 text-[10px] font-extrabold text-rose-300 animate-pulse">LIVE${scoreStr ? ' &bull; ' + scoreStr : ''}</span>`;
       }
       return { status, scoreStr, badgeHtml };
     }
@@ -11536,12 +11614,21 @@
     }
 
     function getActivePlayers() {
-      if (state.activeSport === 'nfl') return buildSportLeaderPlayers('nfl', NFL_SLATE_GAMES_2627);
-      if (state.activeSport === 'soccer') return buildSportLeaderPlayers('soccer', SOCCER_SLATE_GAMES_2627);
-      if (state.activeSport === 'wnba') return buildSportLeaderPlayers('wnba', WNBA_SLATE_GAMES_2627);
-      if (state.activeSport === 'ncaab') return buildSportLeaderPlayers('ncaab', NCAAB_SLATE_GAMES_2627);
-      if (state.activeSport === 'cfb') return buildSportLeaderPlayers('cfb', CFB_SLATE_GAMES_2627);
-      return state.nbaPlayers;
+      let pool = [];
+      if (state.activeSport === 'nfl') pool = buildSportLeaderPlayers('nfl', NFL_SLATE_GAMES_2627);
+      else if (state.activeSport === 'soccer') pool = buildSportLeaderPlayers('soccer', SOCCER_SLATE_GAMES_2627);
+      else if (state.activeSport === 'wnba') pool = buildSportLeaderPlayers('wnba', WNBA_SLATE_GAMES_2627);
+      else if (state.activeSport === 'ncaab') pool = buildSportLeaderPlayers('ncaab', NCAAB_SLATE_GAMES_2627);
+      else if (state.activeSport === 'cfb') pool = buildSportLeaderPlayers('cfb', CFB_SLATE_GAMES_2627);
+      else pool = state.nbaPlayers || [];
+
+      const activeSet = new Set(getActiveGames().map(g => g.matchup));
+      const finalSchedSet = new Set((state.scheduleGames || []).filter(sg => sg.status === 'FINAL').map(sg => sg.matchup));
+      return pool.filter(pl => {
+        if (finalSchedSet.has(pl.matchup)) return false;
+        if (activeSet.size && !activeSet.has(pl.matchup)) return false;
+        return true;
+      });
     }
 
     function getProjectedWinnerTeams() {
@@ -11602,12 +11689,14 @@
       const winnerTeams = getProjectedWinnerTeams();
       const leaderSet = getLeagueStatLeaderSet();
       const activeGamesForInj = getActiveGames();
+      const activeMatchupSet = new Set(activeGamesForInj.map(g => g.matchup));
       const outSet = getOutPlayersSet(activeGamesForInj);
-      const finalMatchupSet = new Set(activeGamesForInj.filter(g => getGameStatusInfo(g).status === 'FINAL').map(g => g.matchup));
+      const rawSchedFinals = new Set((state.scheduleGames || []).filter(sg => sg.status === 'FINAL').map(sg => sg.matchup));
       return sourcePlayers
         .map(p => {
           if (outSet.has(_normLeaderName(p.name))) return null;
-          if (finalMatchupSet.has(p.matchup)) return null;
+          if (rawSchedFinals.has(p.matchup)) return null;
+          if (activeGamesForInj.length && !activeMatchupSet.has(p.matchup)) return null;
           const matchesQuery = !q || p.name.toLowerCase().includes(q) || p.matchup.toLowerCase().includes(q) || p.badges.toLowerCase().includes(q);
           if (!matchesQuery) return null;
 
@@ -11674,12 +11763,13 @@
       document.getElementById('gameReadPageView').classList.toggle('hidden', !isGameRead);
 
       const schedSports = [
+        { id: 'all', label: 'All Sports' },
         { id: 'nba', label: 'NBA' },
         { id: 'wnba', label: 'WNBA' },
         { id: 'ncaab', label: 'NCAAB' },
         { id: 'nfl', label: 'NFL' },
         { id: 'cfb', label: 'CFB' },
-        { id: 'soccer', label: 'Soccer (Weekly)' }
+        { id: 'soccer', label: 'Soccer' }
       ];
       document.querySelectorAll('.sched-sport-tab').forEach((btn, idx) => {
         const s = schedSports[idx];
@@ -11732,8 +11822,24 @@
       return Math.max(1, 14 + Math.floor(diffDays / 7));
     }
 
+    function getSoccerRoundInfo(ymd, leagueId) {
+      const wk = getScheduleWeekNumber(ymd);
+      const offset = wk - 14;
+      if (leagueId === 'uefa.champions') {
+        const md = Math.max(1, 6 + offset);
+        return { term: 'Matchday', num: md, curNum: 6, label: `Matchday ${md}` };
+      }
+      if (leagueId === 'esp.1' || leagueId === 'mex.1') {
+        const md = Math.max(1, 16 + offset);
+        return { term: 'Matchday', num: md, curNum: 16, label: `Matchday ${md} (Jornada)` };
+      }
+      const mw = Math.max(1, 15 + offset);
+      return { term: 'Matchweek', num: mw, curNum: 15, label: `Matchweek ${mw}` };
+    }
+
     function syncScheduleNavLabels() {
-      const isWk = ['nfl', 'cfb', 'soccer'].includes(state.scheduleSport);
+      const isFbWk = ['nfl', 'cfb'].includes(state.scheduleSport);
+      const isSoc = state.scheduleSport === 'soccer';
       const wk = getScheduleWeekNumber(state.selectedDate);
       const curWk = getScheduleWeekNumber(formatDateYmd(new Date()));
       const prevB = document.getElementById('prevDayBtn');
@@ -11741,7 +11847,15 @@
       const todB = document.getElementById('todayBtn');
       const tomB = document.getElementById('tomorrowBtn');
       const nextB = document.getElementById('nextDayBtn');
-      if (isWk) {
+      if (isSoc) {
+        const ri = getSoccerRoundInfo(state.selectedDate, state.soccerLeague || 'all');
+        const shortT = ri.term === 'Matchday' ? 'MD' : 'MW';
+        if (prevB) prevB.innerHTML = `&larr; ${shortT} ${Math.max(1, ri.num - 1)}`;
+        if (yestB) yestB.textContent = `${ri.term} ${Math.max(1, ri.curNum - 1)}`;
+        if (todB) todB.textContent = `${ri.term} ${ri.curNum}`;
+        if (tomB) tomB.textContent = `${ri.term} ${ri.curNum + 1}`;
+        if (nextB) nextB.innerHTML = `${shortT} ${ri.num + 1} &rarr;`;
+      } else if (isFbWk) {
         if (prevB) prevB.innerHTML = `&larr; Week ${Math.max(1, wk - 1)}`;
         if (yestB) yestB.textContent = `Week ${Math.max(1, curWk - 1)}`;
         if (todB) todB.textContent = `Week ${curWk}`;
@@ -11761,11 +11875,24 @@
       const wk = getScheduleWeekNumber(state.selectedDate);
       syncScheduleNavLabels();
       const socLgObj = typeof SOCCER_LEAGUES_META !== 'undefined' ? SOCCER_LEAGUES_META.find(l => l.id === (state.soccerLeague || 'all')) : null;
-      const sportTitle = state.scheduleSport === 'nfl' ? `NFL Week ${wk}`
+      const socRound = getSoccerRoundInfo(state.selectedDate, state.soccerLeague || 'all');
+      const sportTitle = state.scheduleSport === 'all' ? 'All Sports (Chronological)'
+        : state.scheduleSport === 'nfl' ? `NFL Week ${wk}`
         : state.scheduleSport === 'cfb' ? `CFB Week ${wk}`
-        : state.scheduleSport === 'soccer' ? `Soccer Matchweek ${wk} (${socLgObj ? socLgObj.label : 'All Leagues'})`
+        : state.scheduleSport === 'soccer' ? `${socLgObj && socLgObj.id !== 'all' ? socLgObj.label : 'Soccer'} ${socRound.label}`
         : state.scheduleSport.toUpperCase();
       document.getElementById('scheduleTitle').textContent = `${sportTitle} Schedule & Scores`;
+
+      const socBar = document.getElementById('scheduleSoccerLeagueBar');
+      if (socBar) {
+        socBar.classList.toggle('hidden', state.scheduleSport !== 'soccer');
+        if (state.scheduleSport === 'soccer' && typeof SOCCER_LEAGUES_META !== 'undefined') {
+          socBar.innerHTML = SOCCER_LEAGUES_META.map(lg => {
+            const active = (state.soccerLeague || 'all') === lg.id;
+            return `<button type="button" data-sched-soc-league="${lg.id}" class="sched-soc-lg-btn rounded-lg px-2.5 py-1 text-xs font-semibold transition ${active ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800'}">${lg.label}</button>`;
+          }).join('');
+        }
+      }
 
       const prevSp = state.activeSport;
       state.activeSport = state.scheduleSport;
@@ -11773,9 +11900,26 @@
       state.activeSport = prevSp;
 
       // If no live games came back for weekly sports, fall back to that sport's weekly slate pool
+      const buildAllSportsFallback = () => {
+        const collect = [];
+        const addPool = (sp, arr) => (arr || []).forEach(sg => {
+          const p = String(sg.matchup || '').split('@').map(s => s.trim().toUpperCase());
+          collect.push({
+            _sport: sp, id: sg.id, matchup: sg.matchup, away: p[0] || 'AWAY', home: p[1] || 'HOME',
+            awayScore: null, homeScore: null, status: sg.gameStatus || 'UPCOMING',
+            detail: sg.time || '', time: sg.time || 'TBD', dkOdds: sg.dkSide, dkTotal: sg.dkTotal, _slateRef: sg
+          });
+        });
+        addPool('nba', state.nbaGames);
+        if (typeof NCAAB_SLATE_GAMES_2627 !== 'undefined') addPool('ncaab', NCAAB_SLATE_GAMES_2627);
+        if (typeof NFL_SLATE_GAMES_2627 !== 'undefined') addPool('nfl', NFL_SLATE_GAMES_2627);
+        if (typeof CFB_SLATE_GAMES_2627 !== 'undefined') addPool('cfb', CFB_SLATE_GAMES_2627);
+        if (typeof SOCCER_SLATE_GAMES_2627 !== 'undefined') addPool('soccer', SOCCER_SLATE_GAMES_2627);
+        return collect;
+      };
       const displayGames = (state.scheduleGames && state.scheduleGames.length)
         ? state.scheduleGames
-        : (isWk ? slateGamesPool.map(sg => {
+        : (state.scheduleSport === 'all' ? buildAllSportsFallback() : (isWk ? slateGamesPool.map(sg => {
             const p = String(sg.matchup || '').split('@').map(s => s.trim().toUpperCase());
             return {
               id: sg.id, matchup: sg.matchup, away: p[0] || 'AWAY', home: p[1] || 'HOME',
@@ -11783,7 +11927,7 @@
               detail: `Week ${wk} • ${sg.time || ''}`, time: sg.time || 'TBD',
               dkOdds: sg.dkSide, dkTotal: sg.dkTotal, _slateRef: sg
             };
-          }) : []);
+          }) : []));
 
       const grid = document.getElementById('scheduleCardsGrid');
       if (!displayGames.length) {
@@ -11803,7 +11947,8 @@
         });
 
         const stPrev = state.activeSport;
-        state.activeSport = state.scheduleSport;
+        const cardSportPre = g._sport || state.scheduleSport;
+        state.activeSport = cardSportPre;
         const awOv = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(awayT) : {};
         const hmOv = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(homeT) : {};
         state.activeSport = stPrev;
@@ -11830,8 +11975,9 @@
             ? `<span class="rounded bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-bold text-rose-300">LIVE ${g.awayScore ?? 0}-${g.homeScore ?? 0}</span>`
             : `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">${isWk ? `Wk ${wk} • ` : ''}${g.time || 'TBD'}</span>`;
 
-        const awDispS = getDisplayTeamName(awayT, state.scheduleSport);
-        const hmDispS = getDisplayTeamName(homeT, state.scheduleSport);
+        const cardSport = g._sport || state.scheduleSport;
+        const awDispS = getDisplayTeamName(awayT, cardSport);
+        const hmDispS = getDisplayTeamName(homeT, cardSport);
         const dkSideStr = matchedSlate?.dkSide || g.dkOdds || `${homeT} ML`;
         const spMatch = String(dkSideStr).match(/^([A-Z0-9]{2,5})\s+([+-]?\d+(?:\.\d+)?)/i);
         let favT = String(matchedSlate?.fav || homeT).toUpperCase();
@@ -11852,7 +11998,7 @@
         const ouNum = ouNumMatch ? parseFloat(ouNumMatch[1]) : null;
         const safeCushion = state.scheduleSport === 'soccer' ? 1.0 : (isWk ? 6.5 : 11.5);
         const safeTotStr = matchedSlate?.altTotal || (ouNum ? `Over ${Math.max(0.5, +(ouNum - safeCushion).toFixed(1))}` : dkTotStr);
-        const isSocSched = state.scheduleSport === 'soccer';
+        const isSocSched = cardSport === 'soccer';
 
         const cleanP = (s, fb) => {
           const txt = String(s || '').replace(/\s*\([^)]+\)/, '').trim();
@@ -11866,9 +12012,10 @@
         const scoreHmHtml = g.homeScore !== null ? `<span class="ml-1 text-emerald-400 font-black">(${g.homeScore})</span>` : '';
 
         return `
-          <div data-sched-sport="${state.scheduleSport}" data-sched-gid="${gidAttr}" data-sched-away="${awayT}" data-sched-home="${homeT}" data-sched-time="${g.time || 'TBD'}" data-sched-dks="${dkSideStr}" data-sched-dkt="${dkTotStr}" class="sched-matchup-card cursor-pointer rounded-xl border border-slate-800 bg-slate-900/75 hover:border-cyan-400/70 hover:bg-slate-900 p-4 space-y-2.5 transition font-sans">
+          <div data-sched-sport="${cardSport}" data-sched-gid="${gidAttr}" data-sched-away="${awayT}" data-sched-home="${homeT}" data-sched-time="${g.time || 'TBD'}" data-sched-dks="${dkSideStr}" data-sched-dkt="${dkTotStr}" class="sched-matchup-card cursor-pointer rounded-xl border border-slate-800 bg-slate-900/75 hover:border-cyan-400/70 hover:bg-slate-900 p-4 space-y-2.5 transition font-sans">
             <div class="flex items-center justify-between gap-2 text-xs">
-              <div class="flex items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${state.scheduleSport === 'all' ? `<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">${cardSport.toUpperCase()}</span>` : ''}
                 ${statusPill}
                 <span class="text-[11px] text-slate-400 truncate max-w-[140px]">${g.detail || ''}</span>
               </div>
@@ -11917,9 +12064,9 @@
 
             <!-- Two-Sided Sportsbook + Slip Buttons -->
             <div class="grid ${isSocSched ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 pt-1 text-[11px]">
-              <button type="button" data-slip-team="${awDispS}" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="${awayTrue.toFixed(1)}" data-slip-sport="${state.scheduleSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-cyan-400 hover:bg-slate-800 px-2 py-1.5 font-bold text-white transition">+ ${awayT} ML (${awayTrue.toFixed(0)}%)</button>
-              ${isSocSched ? `<button type="button" data-slip-team="Draw" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="28.0" data-slip-sport="${state.scheduleSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-amber-400 hover:bg-slate-800 px-2 py-1.5 font-bold text-amber-300 transition">+ Draw</button>` : ''}
-              <button type="button" data-slip-team="${hmDispS}" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="${homeTrue.toFixed(1)}" data-slip-sport="${state.scheduleSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-emerald-400 hover:bg-slate-800 px-2.5 py-1.5 font-bold text-white transition">+ ${homeT} ML (${homeTrue.toFixed(0)}%)</button>
+              <button type="button" data-slip-team="${awDispS}" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="${awayTrue.toFixed(1)}" data-slip-sport="${cardSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-cyan-400 hover:bg-slate-800 px-2 py-1.5 font-bold text-white transition">+ ${awayT} ML (${awayTrue.toFixed(0)}%)</button>
+              ${isSocSched ? `<button type="button" data-slip-team="Draw" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="28.0" data-slip-sport="${cardSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-amber-400 hover:bg-slate-800 px-2 py-1.5 font-bold text-amber-300 transition">+ Draw</button>` : ''}
+              <button type="button" data-slip-team="${hmDispS}" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="${homeTrue.toFixed(1)}" data-slip-sport="${cardSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-emerald-400 hover:bg-slate-800 px-2.5 py-1.5 font-bold text-white transition">+ ${homeT} ML (${homeTrue.toFixed(0)}%)</button>
             </div>
           </div>
         `;
@@ -11999,9 +12146,10 @@
         return `
           <div data-home-sport="${sportKey}" data-home-tab="moneyline" data-home-gid="${g.id}" class="home-item-btn cursor-pointer rounded-xl border border-slate-800 bg-slate-900/75 hover:border-cyan-400/70 hover:bg-slate-900 p-3.5 space-y-2.5 transition font-sans">
             <div class="flex items-center justify-between gap-2 text-xs">
-              <div class="flex items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
                 <span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold ${badgeColor}">${sportLabel}</span>
                 <span class="text-slate-400 font-medium">${g.time || ''}</span>
+                ${getGameStatusInfo(g).badgeHtml}
               </div>
               <span class="text-cyan-400 font-bold text-[11px]">Open Overview &rarr;</span>
             </div>
@@ -12057,7 +12205,7 @@
       const isWnbaInSeason = selMonth >= 5 && selMonth <= 10;
       const isCfbInSeason = selMonth >= 8 || selMonth <= 1;
       const isNflInSeason = selMonth >= 9 || selMonth <= 2;
-      const isActiveGameItem = (g) => g && g.gameStatus !== 'FINAL' && g.mlVerdict !== 'FINAL';
+      const isActiveGameItem = (g) => g && getGameStatusInfo(g).status !== 'FINAL';
 
       const activeNbaHome = nbaGames.filter(isActiveGameItem);
       const bballPool = [
@@ -12944,7 +13092,7 @@
     }
 
     const SOCCER_FULL_NAMES = {
-      ARS: 'Arsenal', LIV: 'Liverpool', MCI: 'Manchester City', MCF: 'Manchester City',
+      ARS: 'Arsenal', LIV: 'Liverpool', MCI: 'Manchester City', MCF: 'Manchester City', MAN: 'Manchester City',
       CHE: 'Chelsea', MUN: 'Manchester United', TOT: 'Tottenham', NEW: 'Newcastle United',
       AVL: 'Aston Villa', BHA: 'Brighton', NFO: 'Nottingham Forest', WHU: 'West Ham',
       FUL: 'Fulham', BRE: 'Brentford', CRY: 'Crystal Palace', EVE: 'Everton',
@@ -12953,7 +13101,12 @@
       GIR: 'Girona', SOC: 'Real Sociedad', AME: 'Club América', MTY: 'Monterrey',
       CAZ: 'Cruz Azul', CHV: 'Chivas', TIG: 'Tigres UANL', PUM: 'Pumas UNAM',
       BAY: 'Bayern Munich', PSG: 'Paris Saint-Germain', INT: 'Inter Milan',
-      JUV: 'Juventus', MIL: 'AC Milan', BVB: 'Borussia Dortmund', MIA: 'Inter Miami',
+      JUV: 'Juventus', MIL: 'AC Milan', BVB: 'Borussia Dortmund', RBL: 'RB Leipzig',
+      LEV: 'Bayer Leverkusen', STU: 'VfB Stuttgart', BRU: 'Club Brugge', NAP: 'Napoli',
+      ATA: 'Atalanta', BOL: 'Bologna', SLP: 'Sporting CP', SPO: 'Sporting CP',
+      POR: 'FC Porto', BEN: 'Benfica', FEY: 'Feyenoord', PSV: 'PSV Eindhoven',
+      AJA: 'Ajax', MON: 'AS Monaco', LIL: 'Lille', AST: 'Aston Villa',
+      CEL: 'Celtic', SHK: 'Shakhtar Donetsk', SAL: 'RB Salzburg', MIA: 'Inter Miami',
       LAFC: 'LAFC', LAG: 'LA Galaxy', CLB: 'Columbus Crew'
     };
     function getDisplayTeamName(code, sportKey) {
@@ -12971,6 +13124,12 @@
         const tm = TEAM_ABBR_ALIASES[m[1].toUpperCase()] || m[1].toUpperCase();
         const val = parseFloat(m[2]);
         if (!isNaN(val)) {
+          if (Math.abs(val) >= 90) {
+            const tmImp = val < 0 ? (Math.abs(val) / (Math.abs(val) + 100)) * 100 : (100 / (val + 100)) * 100;
+            const otherImp = +(100 - tmImp).toFixed(1);
+            const tmImpR = +tmImp.toFixed(1);
+            return tm === homeT ? { awayImp: otherImp, homeImp: tmImpR } : { awayImp: tmImpR, homeImp: otherImp };
+          }
           const absSp = Math.abs(val);
           const favImp = +Math.min(97.5, Math.max(50.5, 50 + absSp * 2.8)).toFixed(1);
           const dogImp = +(100 - favImp).toFixed(1);
@@ -13077,8 +13236,10 @@
       };
       const awNfl = isNflOv ? mapFbMeta(awayT) : {};
       const hmNfl = isNflOv ? mapFbMeta(homeT) : {};
-      const awSoc = isSocOv && typeof SOCCER_META_2627 !== 'undefined' ? (SOCCER_META_2627[awayT] || {}) : {};
-      const hmSoc = isSocOv && typeof SOCCER_META_2627 !== 'undefined' ? (SOCCER_META_2627[homeT] || {}) : {};
+      const awSocRaw = isSocOv && typeof SOCCER_META_2627 !== 'undefined' ? SOCCER_META_2627[awayT] : null;
+      const hmSocRaw = isSocOv && typeof SOCCER_META_2627 !== 'undefined' ? SOCCER_META_2627[homeT] : null;
+      const awSoc = isSocOv ? (awSocRaw || { xg: aw.ortg, xga: aw.drtg, sot: aw.ff?.ftr, poss: aw.ff?.oreb, cleanSheets: aw.nrtg }) : {};
+      const hmSoc = isSocOv ? (hmSocRaw || { xg: hm.ortg, xga: hm.drtg, sot: hm.ff?.ftr, poss: hm.ff?.oreb, cleanSheets: hm.nrtg }) : {};
 
       // Box 1: Team Stats (Sport-Converted!)
       const teamStatsRows = isNflOv ? [
@@ -13219,8 +13380,9 @@
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
             <div class="flex items-center gap-2">
               <span class="rounded bg-cyan-500/20 border border-cyan-500/40 px-2 py-0.5 text-[10px] font-black text-cyan-300">TSA MATCHUP SNAPSHOT</span>
-              <span class="font-bold text-white">${awayT} @ ${homeT}</span>
+              <span class="font-bold text-white">${getDisplayTeamName(awayT, ovSport)} @ ${getDisplayTeamName(homeT, ovSport)}</span>
               <span class="text-[11px] text-slate-400">${g.time || ''}</span>
+              ${getGameStatusInfo(g).badgeHtml}
             </div>
             <span class="rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${edgeDiff >= 0 ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-amber-500/40 bg-amber-500/15 text-amber-300'}">
               ${favSnap} Edge: ${edgeDiff >= 0 ? '+' : ''}${edgeDiff}% (${g.evPct || (edgeDiff >= 0 ? '+EV' : 'PASS')})
@@ -13268,7 +13430,7 @@
         <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
           <div class="grid grid-cols-3 items-center gap-2 border-b border-slate-800 pb-3">
             <div class="text-left">
-              <div class="text-sm sm:text-base font-black text-cyan-300">${aw.name} (${awayT})</div>
+              <div class="text-sm sm:text-base font-black text-cyan-300">${isSocOv ? getDisplayTeamName(awayT, ovSport) : aw.name} (${awayT})</div>
               <div class="text-[11px] font-bold text-white">${aw.record} <span class="text-slate-400 font-normal">&bull; ${aw.conf} &bull; ${aw.leagueRk}</span></div>
               <div class="text-[10px] text-slate-400">L10: ${aw.l10} | H: ${aw.home} | A: ${aw.away}</div>
             </div>
@@ -13277,7 +13439,7 @@
               <div class="text-[10px] text-slate-400 mt-1">${g.time || ''} ET &bull; ${g.dkSide || ''}</div>
             </div>
             <div class="text-right">
-              <div class="text-sm sm:text-base font-black text-amber-300">${hm.name} (${homeT})</div>
+              <div class="text-sm sm:text-base font-black text-amber-300">${isSocOv ? getDisplayTeamName(homeT, ovSport) : hm.name} (${homeT})</div>
               <div class="text-[11px] font-bold text-white">${hm.record} <span class="text-slate-400 font-normal">&bull; ${hm.conf} &bull; ${hm.leagueRk}</span></div>
               <div class="text-[10px] text-slate-400">L10: ${hm.l10} | H: ${hm.home} | A: ${hm.away}</div>
             </div>
@@ -16245,6 +16407,7 @@
                 <div class="flex items-center gap-2">
                   <span class="text-xs font-black text-white">${mg.matchup}</span>
                   ${mg.time ? `<span class="text-[10px] text-slate-400">${mg.time}</span>` : ''}
+                  ${getGameStatusInfo(gameByMatchup[mg.matchup]).badgeHtml}
                 </div>
                 <div class="flex items-center gap-1.5">
                   <span class="text-[10px] text-slate-400">${state.top4Only && state.catFilter === 'all' ? 'Top 4 Best Categories' : 'All Filtered Categories'}</span>
@@ -19798,6 +19961,13 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       document.getElementById('yesterdayBtn').addEventListener('click', () => fetchScheduleForDate(shiftDateYmd(formatDateYmd(new Date()), isWkSched() ? -7 : -1)));
       document.getElementById('todayBtn').addEventListener('click', () => fetchScheduleForDate(formatDateYmd(new Date())));
       document.getElementById('tomorrowBtn').addEventListener('click', () => fetchScheduleForDate(shiftDateYmd(formatDateYmd(new Date()), isWkSched() ? 7 : 1)));
+
+      document.getElementById('scheduleSoccerLeagueBar')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.sched-soc-lg-btn');
+        if (!btn) return;
+        state.soccerLeague = btn.dataset.schedSocLeague || 'all';
+        fetchScheduleForDate(state.selectedDate);
+      });
 
       document.getElementById('scheduleCardsGrid')?.addEventListener('click', (e) => {
         const card = e.target.closest('.sched-matchup-card');
