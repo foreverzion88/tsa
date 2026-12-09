@@ -19743,8 +19743,11 @@
           if (probVal == null || isNaN(Number(probVal))) {
             issues.push({ severity: 'MED', sport: sp.toUpperCase(), target: g.matchup || `${awCode} @ ${hmCode}`, msg: 'Missing or NaN win probability' });
           }
-          if (sp === 'soccer' && (!g.awayFull || !g.homeFull || g.awayFull === g.away)) {
-            issues.push({ severity: 'LOW', sport: 'SOCCER', target: `${g.away} @ ${g.home}`, msg: 'Missing full Soccer club display name' });
+          if (sp === 'soccer') {
+            const hasFull = (g.awayFull && g.homeFull) || (typeof SOCCER_FULL_NAMES !== 'undefined' && SOCCER_FULL_NAMES[awCode] && SOCCER_FULL_NAMES[hmCode]);
+            if (!hasFull) {
+              issues.push({ severity: 'LOW', sport: 'SOCCER', target: `${awCode} @ ${hmCode}`, msg: 'Missing full Soccer club display name' });
+            }
           }
         });
 
@@ -19767,34 +19770,122 @@
       renderAdminDashboard();
     }
 
+    let tsaAdminYtChannels = [];
+    try { tsaAdminYtChannels = JSON.parse(localStorage.getItem('tsa_yt_channels') || '[]'); } catch(_) {}
+    let tsaAdminYtState = { loading: false, data: null, error: null };
+
+    function saveAdminYtChannels() {
+      try { localStorage.setItem('tsa_yt_channels', JSON.stringify(tsaAdminYtChannels)); } catch(_) {}
+    }
+
+    async function runAdminYouTubeScan() {
+      if (!tsaAdminYtChannels.length) {
+        tsaAdminYtState = { loading: false, data: null, error: 'Add at least 1 YouTube @handle above first.' };
+        renderAdminDashboard();
+        return;
+      }
+      const baseUrl = (state.backendUrl || 'https://tsa-odds-backend.onrender.com').replace(/\/$/, '');
+      tsaAdminYtState = { loading: true, data: tsaAdminYtState.data, error: null };
+      renderAdminDashboard();
+      try {
+        const res = await fetch(`${baseUrl}/api/youtube/consensus?channels=${encodeURIComponent(tsaAdminYtChannels.join(','))}`);
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        tsaAdminYtState = { loading: false, data: json, error: null };
+      } catch (e) {
+        tsaAdminYtState = { loading: false, data: null, error: e.message || 'YouTube scan failed' };
+      }
+      renderAdminDashboard();
+    }
+
+    function getTsaCrossCheckForPick(teamCode, market) {
+      const t = String(teamCode || '').toUpperCase();
+      const all = [
+        ...(state.nbaGames || []),
+        ...(typeof NFL_SLATE_GAMES_2627 !== 'undefined' ? NFL_SLATE_GAMES_2627 : []),
+        ...(typeof SOCCER_SLATE_GAMES_2627 !== 'undefined' ? SOCCER_SLATE_GAMES_2627 : [])
+      ];
+      const g = all.find(x => String(x.matchup || '').toUpperCase().includes(t));
+      if (!g) return { label: 'NO ACTIVE SLATE', cls: 'text-slate-400' };
+      const p = Number(g.mlProb || 55);
+      const isFav = String(g.fav || '').toUpperCase() === t;
+      if (market === 'OVER' || market === 'UNDER') {
+        const totP = Number(g.altTotalProb || 80);
+        return { label: `${g.altTotal || g.dkTotal || 'Total'} (${totP.toFixed(0)}%)`, cls: 'text-cyan-300' };
+      }
+      if (isFav && p >= 65) return { label: `AGREE (${t} ${p.toFixed(1)}%)`, cls: 'text-emerald-400' };
+      if (!isFav && p >= 65) return { label: `FADE (${g.fav} ${p.toFixed(1)}%)`, cls: 'text-rose-400' };
+      return { label: `SPLIT (${g.fav || t} ${p.toFixed(1)}%)`, cls: 'text-amber-300' };
+    }
+
     function runAdminRepeatSpotScan() {
       const sports = ['nba', 'wnba', 'ncaab', 'nfl', 'cfb', 'soccer'];
       const spots = [];
+      const receiptCount = (typeof OFFICIAL_TSA_BIG_PAYOUTS !== 'undefined' ? OFFICIAL_TSA_BIG_PAYOUTS.length : 4) + (typeof OFFICIAL_TSA_MULTIPLIERS !== 'undefined' ? OFFICIAL_TSA_MULTIPLIERS.length : 8);
+
       sports.forEach(sp => {
-        const { activePlayers: players } = getAdminSportSnapshot(sp);
+        const { activeGames: games, activePlayers: players } = getAdminSportSnapshot(sp);
+
+        // 1. Game-Level Alt-Spread / Alt-Total / ML DNA Matches
+        games.forEach(g => {
+          const spP = Number(g.altSpreadProb || 0);
+          const totP = Number(g.altTotalProb || 0);
+          if (spP >= 80 && g.altSpread) {
+            spots.push({
+              sport: sp.toUpperCase(),
+              player: g.matchup,
+              team: g.fav || sp.toUpperCase(),
+              stat: `${g.altSpread} (Alt Spread)`,
+              prob: spP.toFixed(1),
+              cv: 'GAME',
+              dnaScore: spP >= 85 ? '3/3 DNA' : '2/3 DNA',
+              note: `Matches ${receiptCount}-Ticket Alt-Spread Anchor`
+            });
+          }
+          if (totP >= 80 && g.altTotal) {
+            spots.push({
+              sport: sp.toUpperCase(),
+              player: g.matchup,
+              team: sp.toUpperCase(),
+              stat: `${g.altTotal} (Alt Total)`,
+              prob: totP.toFixed(1),
+              cv: 'GAME',
+              dnaScore: totP >= 85 ? '3/3 DNA' : '2/3 DNA',
+              note: `Matches ${receiptCount}-Ticket Safe Total Floor`
+            });
+          }
+        });
+
+        // 2. Player Prop DNA Matches (80%+ Prob + <=18% CV% + Blowout Safe)
         players.forEach(p => {
           const teamCode = p.team || (p.badges || '').split('|').pop().trim() || sp.toUpperCase();
+          const blowoutSafe = p.riskStatus === 'NO BLOWOUT RISK';
           (p.cats || []).forEach(c => {
             const prob = Number(c.overProb || c.prob || 0);
             const cv = Number(c.cv || 99);
             if (prob >= 80 && cv <= 18) {
+              const dnaPts = (prob >= 85 ? 1 : 0) + (cv <= 15 ? 1 : 0) + (blowoutSafe ? 1 : 0);
               spots.push({
                 sport: sp.toUpperCase(),
                 player: p.name,
                 team: teamCode,
+                matchup: p.matchup || teamCode,
                 stat: `Over ${c.overLine} ${c.cat}`,
                 prob: prob.toFixed(1),
                 cv: cv.toFixed(1),
-                note: prob >= 88 ? 'Elite 88%+ Core Floor + Low Variance' : '80%+ Discipline Floor Match'
+                dnaScore: `${Math.max(2, dnaPts)}/3 DNA`,
+                note: dnaPts === 3 ? '3/3 Verified Receipt DNA (85%+ &bull; Low CV &bull; Blowout Safe)' : '80%+ Discipline Floor Match'
               });
             }
           });
         });
       });
+
       spots.sort((a, b) => Number(b.prob) - Number(a.prob));
       tsaAdminRepeatSpots = {
         ranAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        spots: spots.slice(0, 12)
+        receiptCount,
+        spots: spots.slice(0, 15)
       };
       renderAdminDashboard();
     }
@@ -19912,15 +20003,86 @@
                       <span class="font-bold text-white">${s.player}</span> <span class="text-slate-400">(${s.team})</span>
                       <div class="text-[11px] text-slate-300">${s.stat} &bull; ${s.note}</div>
                     </div>
-                    <div class="text-right shrink-0">
-                      <div class="font-extrabold text-emerald-400">${s.prob}%</div>
-                      <div class="text-[10px] text-slate-400">CV ${s.cv}%</div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <div class="text-right">
+                        <div class="font-extrabold text-emerald-400">${s.prob}% <span class="text-[9px] text-amber-300 font-bold">${s.dnaScore || ''}</span></div>
+                        <div class="text-[10px] text-slate-400">${s.cv === 'GAME' ? 'Game Edge' : 'CV ' + s.cv + '%'}</div>
+                      </div>
+                      <button type="button" data-slip-team="${s.player} ${s.stat}" data-slip-matchup="${s.matchup || s.team}" data-slip-prob="${s.prob}" data-slip-sport="${s.sport}" class="rounded bg-emerald-600/20 border border-emerald-500/40 px-2 py-1 text-[10px] font-bold text-emerald-300 hover:bg-emerald-600 hover:text-white transition">+ Slip</button>
                     </div>
                   </div>
                 `).join('')}
               </div>
-            ` : '<div class="text-xs text-slate-500 italic">Click "Scan Repeat Spots" to analyze today&apos;s active slate.</div>'}
+            ` : '<div class="text-xs text-slate-500 italic">Click "Scan Repeat Spots" to analyze today&apos;s active slate against your Verified Receipts DNA.</div>'}
           </div>
+        </div>
+
+        <!-- #7 YouTube Channel Picks & Consensus Bot -->
+        <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-white">TSA Robotics &bull; YouTube Channel Picks &amp; Consensus Bot (#7)</h3>
+              <p class="text-[11px] text-slate-400">100% independent channel picks &amp; unanimous consensus, with a separate column cross-checked against TSA Game Read.</p>
+            </div>
+            <button id="adminRunYtBtn" type="button" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500 transition">Scan YouTube Channels</button>
+          </div>
+
+          <form id="adminYtAddForm" class="flex flex-wrap items-center gap-2">
+            <input id="adminYtInput" type="text" placeholder="Add YouTube @handle or URL (e.g. @CallingOurShot)..." class="flex-1 min-w-[220px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white focus:border-rose-400 focus:outline-none" />
+            <button type="submit" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700 transition">+ Add Channel</button>
+          </form>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${tsaAdminYtChannels.length === 0 ? '<span class="text-[11px] text-slate-500 italic">No YouTube channels added yet.</span>' : tsaAdminYtChannels.map((ch, idx) => `
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+                ${ch}
+                <button type="button" data-yt-remove="${idx}" class="text-rose-400 hover:text-rose-300 font-bold">&times;</button>
+              </span>
+            `).join('')}
+          </div>
+
+          ${tsaAdminYtState.loading ? '<div class="text-xs text-slate-400">Fetching latest YouTube slate videos &amp; parsing picks...</div>' : tsaAdminYtState.error ? `<div class="text-xs font-semibold text-rose-300">${tsaAdminYtState.error}</div>` : tsaAdminYtState.data ? `
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+              <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-rose-300">Per-Channel Independent Picks</div>
+                ${(tsaAdminYtState.data.channels || []).map(c => `
+                  <div class="rounded bg-slate-950/80 p-2 text-xs space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-bold text-white">${c.channelTitle || c.handle}</span>
+                      ${c.videoUrl ? `<a href="${c.videoUrl}" target="_blank" rel="noopener" class="text-[10px] text-cyan-400 hover:underline truncate max-w-[180px]">${c.latestVideoTitle} &nearr;</a>` : `<span class="text-[10px] text-rose-400">${c.error || 'No video'}</span>`}
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                      ${(c.picks && c.picks.length) ? c.picks.map(pk => `<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-200">${pk.pickText}</span>`).join('') : '<span class="text-[10px] text-slate-500">No explicit team picks in title/description.</span>'}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Unanimous / Consensus Picks + TSA Cross-Check</div>
+                ${(tsaAdminYtState.data.consensus || []).length === 0 ? '<div class="text-[11px] text-slate-500">No consensus picks extracted yet.</div>' : `
+                  <div class="space-y-1.5">
+                    ${tsaAdminYtState.data.consensus.slice(0, 10).map(cs => {
+                      const xchk = getTsaCrossCheckForPick(cs.team, cs.market);
+                      return `
+                        <div class="rounded bg-slate-950/80 px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs">
+                          <div>
+                            <span class="font-extrabold text-white">${cs.pickText}</span>
+                            <span class="ml-1.5 rounded-full bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">${cs.count} ch</span>
+                            <div class="text-[10px] text-slate-400">${(cs.channels || []).join(', ')}</div>
+                          </div>
+                          <div class="text-right shrink-0">
+                            <div class="text-[9px] uppercase text-slate-500">TSA Game Read</div>
+                            <div class="text-[11px] font-bold ${xchk.cls}">${xchk.label}</div>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `}
+              </div>
+            </div>
+          ` : ''}
         </div>
       `;
 
@@ -19928,6 +20090,25 @@
       document.getElementById('adminClearCacheBtn')?.addEventListener('click', clearAdminBackendCache);
       document.getElementById('adminRunQaBtn')?.addEventListener('click', runAdminQaAudit);
       document.getElementById('adminRunRepeatBtn')?.addEventListener('click', runAdminRepeatSpotScan);
+      document.getElementById('adminRunYtBtn')?.addEventListener('click', runAdminYouTubeScan);
+      document.getElementById('adminYtAddForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('adminYtInput');
+        const val = (inp?.value || '').trim();
+        if (val && !tsaAdminYtChannels.includes(val)) {
+          tsaAdminYtChannels.push(val);
+          saveAdminYtChannels();
+          renderAdminDashboard();
+        }
+      });
+      document.querySelectorAll('[data-yt-remove]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.ytRemove);
+          tsaAdminYtChannels.splice(idx, 1);
+          saveAdminYtChannels();
+          renderAdminDashboard();
+        });
+      });
       document.getElementById('adminLockBtn')?.addEventListener('click', () => {
         tsaAdminKeySession = '';
         try { sessionStorage.removeItem('tsa_admin_key'); } catch(_) {}
