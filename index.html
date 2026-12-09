@@ -11003,23 +11003,67 @@
       const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
       const playerMap = {};
 
+      // 0. Build real-player log database from PLAYERS_BY_DATE so existing players keep real 10-game logs
+      const realPlayerDb = {};
+      if (typeof PLAYERS_BY_DATE !== 'undefined') {
+        Object.values(PLAYERS_BY_DATE).forEach(arr => {
+          if (!Array.isArray(arr)) return;
+          arr.forEach(p => {
+            if (!p || !p.name || !Array.isArray(p.cats) || !p.cats.length) return;
+            const pT = (p.badges || '').split('|').pop().trim().toUpperCase();
+            const normT = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[pT]) || pT;
+            const k = `${norm(p.name)}__${normT}`;
+            if (!realPlayerDb[k]) realPlayerDb[k] = p;
+          });
+        });
+      }
+
       // Collect all Top 20 leaders per team across all 10 categories
       NBA_PLAYER_LEADERS_2627.forEach(cat => {
         (cat.rows || []).forEach(r => {
-          const pName = r[0], pTeam = String(r[1] || '').toUpperCase(), avg = parseFloat(r[2]) || 0;
+          const pName = r[0], rawPTeam = String(r[1] || '').toUpperCase();
+          const pTeam = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[rawPTeam]) || rawPTeam;
+          const avg = parseFloat(r[2]) || 0;
           const k = `${norm(pName)}__${pTeam}`;
           if (!playerMap[k]) playerMap[k] = { name: pName, team: pTeam, avgs: {} };
           playerMap[k].avgs[cat.key] = avg;
         });
       });
 
-      // Also include each team's Season Leaders from ALL30_META_2627 / TEAM_OVERVIEW_DB_2627
+      // Also include every real player from realPlayerDb whose team plays today
       gamesList.forEach(g => {
         const parts = (g.matchup || '').split('@').map(s => s.trim().toUpperCase());
         const margin = Math.abs(parseFloat(g.projMargin || g.spreadVal) || 4.5);
         const isBlowout = margin >= 12;
+        const normM = normMatchupStr(g.matchup);
         parts.forEach(rawT => {
           const t = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[rawT]) || rawT;
+
+          // First add all real-DB players for this team (e.g., full SAS rotation with real logs)
+          Object.entries(realPlayerDb).forEach(([rk, rp]) => {
+            if (!rk.endsWith(`__${t}`)) return;
+            const uid = `${ymd}_${norm(rp.name)}_${t}`;
+            if (seen.has(uid)) return;
+            seen.add(uid);
+            const clonedCats = (rp.cats || []).map(c => {
+              if (Array.isArray(c.logs) && c.logs.length >= 3 && typeof computeStatsFromLogs === 'function') {
+                const st = computeStatsFromLogs(c.logs, state.threshold, margin);
+                return { ...c, mean: st.mean, sd: st.sd, cv: st.cv, floor: st.floor, ceil: st.ceil, overLine: st.overLine, overProb: st.overProb, overZ: st.overZ, underLine: st.underLine, underProb: st.underProb, underZ: st.underZ, note: st.tier };
+              }
+              return { ...c };
+            });
+            out.push({
+              ...rp,
+              id: `auto_${uid}`,
+              matchup: normM,
+              badges: `${(rp.badges || 'Starter').split('|')[0].trim()} | ${t}`,
+              riskStatus: isBlowout ? 'BLOWOUT MINUTE RISK' : 'NO BLOWOUT RISK',
+              riskTag: isBlowout ? `[BLOWOUT MINUTE RISK] (+${margin.toFixed(1)})` : `NO BLOWOUT RISK (+${margin.toFixed(1)})`,
+              projMarginAbs: margin,
+              cats: clonedCats
+            });
+          });
+
           const ov = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(t) : null;
           if (ov && ov.leaders) {
             [['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['tpm', '3PM']].forEach(([lk, ck]) => {
@@ -11064,7 +11108,7 @@
               };
             });
             out.push({
-              id: `auto_${uid}`, name: pm.name, matchup: normMatchupStr(g.matchup), n: 10,
+              id: `auto_${uid}`, name: pm.name, matchup: normM, n: 10,
               badges: `Starter / Leader | ${t}`,
               riskStatus: isBlowout ? 'BLOWOUT MINUTE RISK' : 'NO BLOWOUT RISK',
               riskTag: isBlowout ? `[BLOWOUT MINUTE RISK] (+${margin.toFixed(1)})` : `NO BLOWOUT RISK (+${margin.toFixed(1)})`,
