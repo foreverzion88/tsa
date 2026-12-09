@@ -19890,6 +19890,122 @@
       renderAdminDashboard();
     }
 
+        let tsaAdminLearningNotes = [];
+    try { tsaAdminLearningNotes = JSON.parse(localStorage.getItem('tsa_learning_notes') || '[]'); } catch(_) {}
+    let tsaAdminLearningReport = null;
+    let tsaAdminServerAudit = { loading: false, report: null, error: null };
+
+    function saveAdminLearningNotes() {
+      try { localStorage.setItem('tsa_learning_notes', JSON.stringify(tsaAdminLearningNotes)); } catch(_) {}
+    }
+
+    async function runAdminServerAudit() {
+      const baseUrl = (state.backendUrl || 'https://tsa-odds-backend.onrender.com').replace(/\/$/, '');
+      tsaAdminServerAudit = { loading: true, report: tsaAdminServerAudit.report, error: null };
+      renderAdminDashboard();
+      try {
+        const res = await fetch(`${baseUrl}/api/admin/audit/run`, {
+          headers: { 'x-tsa-admin-key': tsaAdminKeySession || '' }
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        tsaAdminServerAudit = { loading: false, report: json.report, error: null };
+      } catch (e) {
+        tsaAdminServerAudit = { loading: false, report: null, error: e.message || 'Set TSA_ADMIN_KEY in Render to trigger remote 5h audit.' };
+      }
+      renderAdminDashboard();
+    }
+
+    function runAdminLearningScan() {
+      const sports = ['nba', 'wnba', 'ncaab', 'nfl', 'cfb', 'soccer'];
+      const contextFlags = [];
+
+      sports.forEach(sp => {
+        const { activeGames: games, activePlayers: players } = getAdminSportSnapshot(sp);
+        games.forEach(g => {
+          const outText = `${g.awayOut || ''} ${g.homeOut || ''}`.trim();
+          const restText = `${g.restFlag || ''} ${g.luckTag || ''}`.trim();
+          const margin = Math.abs(Number(g.projMargin || g.spreadVal || 0));
+          if (outText && !outText.toLowerCase().includes('none') && !outText.toLowerCase().includes('checking')) {
+            contextFlags.push({
+              tag: 'INJURY / USAGE SHIFT',
+              col: 'text-amber-300',
+              sport: sp.toUpperCase(),
+              target: g.matchup,
+              detail: outText.slice(0, 140)
+            });
+          }
+          if (/b2b|fatigue|cup|playoff|derby|rivalry|short rest/i.test(restText)) {
+            contextFlags.push({
+              tag: 'REST / INTENSITY',
+              col: 'text-cyan-300',
+              sport: sp.toUpperCase(),
+              target: g.matchup,
+              detail: restText.slice(0, 120)
+            });
+          }
+          if (margin >= 12) {
+            contextFlags.push({
+              tag: 'BLOWOUT BENCH RISK',
+              col: 'text-rose-300',
+              sport: sp.toUpperCase(),
+              target: g.matchup,
+              detail: `Projected margin +${margin.toFixed(1)} — starters face 4Q minutes cap`
+            });
+          }
+        });
+
+        players.forEach(p => {
+          const risk = String(p.riskStatus || '');
+          if (risk.includes('BLOWOUT')) {
+            contextFlags.push({
+              tag: 'MINUTES CAP WATCH',
+              col: 'text-rose-300',
+              sport: sp.toUpperCase(),
+              target: `${p.name} (${(p.badges || '').split('|').pop().trim()})`,
+              detail: p.riskTag || 'Blowout minute risk flagged'
+            });
+          }
+        });
+      });
+
+      // Settled-slate feedback learning from archived TSA Sheets
+      let settledStats = { days: 0, totalPicks: 0, hits: 0, hitRate: null, insights: [] };
+      try {
+        const hist = JSON.parse(localStorage.getItem('tsaSheetHistory') || '{}');
+        const days = Object.keys(hist);
+        settledStats.days = days.length;
+        const byCat = {};
+        days.forEach(d => {
+          const rec = hist[d];
+          const picks = rec?.results || rec?.picks || [];
+          picks.forEach(pk => {
+            settledStats.totalPicks += 1;
+            const won = pk.hit === true || String(pk.status || '').toUpperCase() === 'HIT' || String(pk.status || '').toUpperCase() === 'WON';
+            if (won) settledStats.hits += 1;
+            const cat = String(pk.cat || pk.market || 'PROP').toUpperCase();
+            if (!byCat[cat]) byCat[cat] = { w: 0, n: 0 };
+            byCat[cat].n += 1;
+            if (won) byCat[cat].w += 1;
+          });
+        });
+        if (settledStats.totalPicks > 0) {
+          settledStats.hitRate = ((settledStats.hits / settledStats.totalPicks) * 100).toFixed(1);
+          Object.entries(byCat).forEach(([cat, st]) => {
+            const pct = ((st.w / st.n) * 100).toFixed(0);
+            settledStats.insights.push(`${cat}: ${st.w}/${st.n} (${pct}%)`);
+          });
+        }
+      } catch(_) {}
+
+      tsaAdminLearningReport = {
+        ranAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        contextFlags: contextFlags.slice(0, 14),
+        settledStats
+      };
+      renderAdminDashboard();
+    }
+
     function renderAdminDashboard() {
       const body = document.getElementById('adminDashboardBody');
       if (!body || !isTsaAdminUnlocked()) return;
@@ -19967,7 +20083,10 @@
                 <h3 class="text-sm font-extrabold text-white">TSA Robotics &bull; QA &amp; Data Audit Bot (#8)</h3>
                 <p class="text-[11px] text-slate-400">Scans all 6 sports for NaN/undefined blanks, FINAL leaks, OUT player leaks &amp; Soccer club names.</p>
               </div>
-              <button id="adminRunQaBtn" type="button" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 transition">Run QA Audit</button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button id="adminRunQaBtn" type="button" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 transition">Run QA Audit</button>
+                <button id="adminRunServerAuditBtn" type="button" class="rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-2.5 py-1.5 text-xs font-bold text-cyan-300 hover:bg-cyan-900/50 transition">5h Server Cron</button>
+              </div>
             </div>
             ${qa ? `
               <div class="rounded-lg border ${qa.issues.length === 0 ? 'border-emerald-500/40 bg-emerald-950/20' : 'border-amber-500/40 bg-amber-950/20'} p-3 text-xs space-y-2">
@@ -19983,6 +20102,17 @@
                 `).join('')}
               </div>
             ` : '<div class="text-xs text-slate-500 italic">Click "Run QA Audit" to scan the current live slate.</div>'}
+            ${tsaAdminServerAudit.loading ? '<div class="text-[11px] text-cyan-300">Running live 5-sport server feed audit on Render...</div>' : tsaAdminServerAudit.error ? `<div class="text-[11px] text-amber-300">${tsaAdminServerAudit.error}</div>` : tsaAdminServerAudit.report ? `
+              <div class="rounded-lg border border-cyan-500/30 bg-slate-900/80 p-2.5 text-[11px] space-y-1">
+                <div class="flex items-center justify-between font-bold text-cyan-300">
+                  <span>5h Render Feed Audit: ${tsaAdminServerAudit.report.status}</span>
+                  <span class="text-[10px] text-slate-400">${new Date(tsaAdminServerAudit.report.ranAt).toLocaleTimeString()}</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${(tsaAdminServerAudit.report.feedResults || []).map(f => `<span class="rounded px-1.5 py-0.5 text-[10px] font-bold ${f.ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${f.sport}: ${f.ok ? f.events + ' events' : 'ERR'}</span>`).join('')}
+                </div>
+              </div>
+            ` : ''}
           </div>
 
           <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
@@ -20084,11 +20214,92 @@
             </div>
           ` : ''}
         </div>
+
+        <!-- #11 Learning TSA Robotics (Team, Player & Sport Specialists + Situational Context) -->
+        <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-white">TSA Robotics &bull; Learning Specialists &amp; Situational Context (#11)</h3>
+              <p class="text-[11px] text-slate-400">Tracks minutes limits, injury usage shifts, rest/travel fatigue, blowout risks &amp; settled-slate feedback raw stats miss.</p>
+            </div>
+            <button id="adminRunLearningBtn" type="button" class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500 transition">Run Specialist Scan</button>
+          </div>
+
+          <form id="adminLearningNoteForm" class="flex flex-wrap items-center gap-2">
+            <input id="adminLearningTagInput" type="text" placeholder="Sport / Team / Player (e.g. MEM / Boozer)" class="w-48 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white focus:border-indigo-400 focus:outline-none" />
+            <input id="adminLearningNoteInput" type="text" placeholder="Situational note (e.g. Boozer OUT until Dec 21 -> Edey/JJJ usage bump)..." class="flex-1 min-w-[220px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white focus:border-indigo-400 focus:outline-none" />
+            <button type="submit" class="rounded-lg border border-indigo-500/40 bg-indigo-950/50 px-3 py-1.5 text-xs font-bold text-indigo-200 hover:bg-indigo-600 hover:text-white transition">+ Pin Note</button>
+          </form>
+
+          ${tsaAdminLearningNotes.length ? `
+            <div class="flex flex-wrap gap-1.5">
+              ${tsaAdminLearningNotes.map((n, idx) => `
+                <div class="inline-flex items-center gap-2 rounded-lg border border-indigo-500/35 bg-indigo-950/25 px-2.5 py-1 text-[11px]">
+                  <span class="font-bold text-indigo-300">[${n.tag}]</span>
+                  <span class="text-slate-200">${n.note}</span>
+                  <button type="button" data-learn-remove="${idx}" class="text-rose-400 hover:text-rose-300 font-bold">&times;</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${tsaAdminLearningReport ? `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-1">
+              <div class="lg:col-span-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+                  <span>Live Situational &amp; Blind-Spot Flags</span>
+                  <span class="text-[10px] text-slate-400">${tsaAdminLearningReport.contextFlags.length} flags &bull; ${tsaAdminLearningReport.ranAt}</span>
+                </div>
+                <div class="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                  ${tsaAdminLearningReport.contextFlags.length === 0 ? '<div class="text-xs text-slate-400">No situational blind spots flagged on current slate.</div>' : tsaAdminLearningReport.contextFlags.map(cf => `
+                    <div class="rounded bg-slate-950/80 px-2.5 py-1.5 text-xs flex items-start justify-between gap-2">
+                      <div>
+                        <span class="font-bold ${cf.col}">[${cf.tag}]</span>
+                        <span class="font-bold text-white ml-1">[${cf.sport}] ${cf.target}</span>
+                        <div class="text-[11px] text-slate-300">${cf.detail}</div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Settled-Slate Feedback</div>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                  <div class="rounded bg-slate-950/80 p-2"><span class="text-slate-400 block text-[10px]">Archived Days</span><span class="font-extrabold text-white">${tsaAdminLearningReport.settledStats.days}</span></div>
+                  <div class="rounded bg-slate-950/80 p-2"><span class="text-slate-400 block text-[10px]">Settled Hit Rate</span><span class="font-extrabold text-emerald-400">${tsaAdminLearningReport.settledStats.hitRate !== null ? tsaAdminLearningReport.settledStats.hitRate + '%' : '--'}</span></div>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  ${(tsaAdminLearningReport.settledStats.insights || []).length ? tsaAdminLearningReport.settledStats.insights.map(ins => `<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200">${ins}</span>`).join('') : '<span class="text-[11px] text-slate-500">Run Result Check-Up on past slates to build category hit-rate feedback.</span>'}
+                </div>
+              </div>
+            </div>
+          ` : '<div class="text-xs text-slate-500 italic">Click "Run Specialist Scan" to flag situational context and settled-slate learnings.</div>'}
+        </div>
       `;
 
       document.getElementById('adminPingBackendBtn')?.addEventListener('click', fetchAdminBackendStatus);
       document.getElementById('adminClearCacheBtn')?.addEventListener('click', clearAdminBackendCache);
       document.getElementById('adminRunQaBtn')?.addEventListener('click', runAdminQaAudit);
+      document.getElementById('adminRunServerAuditBtn')?.addEventListener('click', runAdminServerAudit);
+      document.getElementById('adminRunLearningBtn')?.addEventListener('click', runAdminLearningScan);
+      document.getElementById('adminLearningNoteForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const tag = (document.getElementById('adminLearningTagInput')?.value || 'GENERAL').trim();
+        const note = (document.getElementById('adminLearningNoteInput')?.value || '').trim();
+        if (note) {
+          tsaAdminLearningNotes.unshift({ tag, note });
+          saveAdminLearningNotes();
+          renderAdminDashboard();
+        }
+      });
+      document.querySelectorAll('[data-learn-remove]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          tsaAdminLearningNotes.splice(Number(btn.dataset.learnRemove), 1);
+          saveAdminLearningNotes();
+          renderAdminDashboard();
+        });
+      });
       document.getElementById('adminRunRepeatBtn')?.addEventListener('click', runAdminRepeatSpotScan);
       document.getElementById('adminRunYtBtn')?.addEventListener('click', runAdminYouTubeScan);
       document.getElementById('adminYtAddForm')?.addEventListener('submit', (e) => {
