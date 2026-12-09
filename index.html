@@ -80,10 +80,29 @@
 
 
 
+  <!-- TSA Private Admin Unlock Modal (Hidden from regular users) -->
+  <div id="tsaAdminUnlockModal" class="hidden fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-4">
+    <div class="w-full max-w-md rounded-2xl border border-amber-500/40 bg-slate-900 p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">Private Access</span>
+          <h3 class="mt-1.5 text-base font-extrabold text-white">TSA Admin &amp; Robotics Unlock</h3>
+        </div>
+        <button id="closeAdminUnlockBtn" type="button" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-300 hover:text-white">&times;</button>
+      </div>
+      <p class="text-xs text-slate-400">Enter your <code class="text-amber-300">TSA_ADMIN_KEY</code> (from Render Environment Variables) to unlock the hidden Admin &amp; TSA Robotics dashboard.</p>
+      <form id="tsaAdminUnlockForm" class="space-y-3">
+        <input id="tsaAdminKeyInput" type="password" required placeholder="Enter TSA_ADMIN_KEY..." class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none" />
+        <div id="tsaAdminUnlockMsg" class="hidden rounded-lg border px-3 py-2 text-[11px]"></div>
+        <button type="submit" class="w-full rounded-lg bg-amber-600 py-2 text-xs font-extrabold text-white hover:bg-amber-500 transition">Unlock Admin Dashboard</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Top Navigation: Main Page | Schedule & Scores | NBA | NFL | Soccer -->
   <header class="sticky top-0 z-30 border-b border-slate-800 bg-surface/95 backdrop-blur">
     <div class="mx-auto max-w-[1600px] px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+      <div id="tsaBrandTrigger" class="flex items-center gap-3 cursor-pointer select-none" title="Top Sharp Analytics">
         <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
           <i data-lucide="trophy" class="h-5 w-5"></i>
         </div>
@@ -110,6 +129,7 @@
         <button data-sport="bankroll" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
         <button data-sport="receipts" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
           <button data-sport="lineshopper" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
+        <button id="adminNavTab" data-sport="admin" type="button" class="sport-tab hidden rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
       </nav>
 
       <!-- Global Controls -->
@@ -339,6 +359,9 @@
   </section>
   <section id="lineShopperPageView" class="hidden mx-auto max-w-[1600px] px-3 sm:px-6 py-4 space-y-4">
     <div id="lineShopperBody" class="space-y-4"></div>
+  </section>
+  <section id="adminPageView" class="hidden mx-auto max-w-[1600px] px-3 sm:px-6 py-4 space-y-4">
+    <div id="adminDashboardBody" class="space-y-4"></div>
   </section>
 
   <section id="sportPageView" class="hidden space-y-5">
@@ -10895,21 +10918,32 @@
     }
 
 
+    function normMatchupStr(m) {
+      const parts = String(m || '').split('@').map(s => s.trim().toUpperCase());
+      if (parts.length !== 2) return String(m || '');
+      const a = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[parts[0]]) || parts[0];
+      const b = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[parts[1]]) || parts[1];
+      return `${a} @ ${b}`;
+    }
+
     async function autoSyncDailyPlayers(ymd, gamesList) {
       const seen = new Set();
       const targets = [];
       gamesList.forEach(g => {
         const margin = Math.abs(parseFloat(g.spreadVal) || 4.5);
+        const normM = normMatchupStr(g.matchup);
         (g.leaders || []).forEach(ld => {
           if (ld && ld.id && !seen.has(ld.id)) {
             seen.add(ld.id);
-            targets.push({ ...ld, matchup: g.matchup, margin });
+            const rawT = String(ld.team || '').trim().toUpperCase();
+            const normT = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[rawT]) || rawT;
+            targets.push({ ...ld, team: normT, matchup: normM, margin });
           }
         });
       });
       if (!targets.length) return;
       const synced = [];
-      await Promise.all(targets.slice(0, 30).map(async t => {
+      await Promise.all(targets.slice(0, 72).map(async t => {
         try {
           const r = await fetch(`https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/${t.id}/gamelog`);
           if (!r.ok) return;
@@ -10938,7 +10972,7 @@
           const isBlowout = t.margin >= 12;
           synced.push({
             id: `auto_${ymd}_${t.id}`, name: t.name, matchup: t.matchup, n: pts.length,
-            badges: `${t.team} | Auto-Synced`,
+            badges: `Auto-Synced | ${t.team}`,
             riskStatus: isBlowout ? 'BLOWOUT MINUTE RISK' : 'NO BLOWOUT RISK',
             riskTag: isBlowout ? `[BLOWOUT MINUTE RISK] (+${t.margin.toFixed(1)})` : `NO BLOWOUT RISK (+${t.margin.toFixed(1)})`,
             projMarginAbs: t.margin, cats
@@ -11030,7 +11064,7 @@
               };
             });
             out.push({
-              id: `auto_${uid}`, name: pm.name, matchup: g.matchup, n: 10,
+              id: `auto_${uid}`, name: pm.name, matchup: normMatchupStr(g.matchup), n: 10,
               badges: `Starter / Leader | ${t}`,
               riskStatus: isBlowout ? 'BLOWOUT MINUTE RISK' : 'NO BLOWOUT RISK',
               riskTag: isBlowout ? `[BLOWOUT MINUTE RISK] (+${margin.toFixed(1)})` : `NO BLOWOUT RISK (+${margin.toFixed(1)})`,
@@ -11629,8 +11663,9 @@
       const activeSet = new Set(getActiveGames().map(g => g.matchup));
       const finalSchedSet = new Set((state.scheduleGames || []).filter(sg => sg.status === 'FINAL').map(sg => sg.matchup));
       return pool.filter(pl => {
-        if (finalSchedSet.has(pl.matchup)) return false;
-        if (activeSet.size && !activeSet.has(pl.matchup)) return false;
+        const m = typeof normMatchupStr === 'function' ? normMatchupStr(pl.matchup) : pl.matchup;
+        if (finalSchedSet.has(m) || finalSchedSet.has(pl.matchup)) return false;
+        if (activeSet.size && !activeSet.has(m) && !activeSet.has(pl.matchup)) return false;
         return true;
       });
     }
@@ -11699,8 +11734,9 @@
       return sourcePlayers
         .map(p => {
           if (outSet.has(_normLeaderName(p.name))) return null;
-          if (rawSchedFinals.has(p.matchup)) return null;
-          if (activeGamesForInj.length && !activeMatchupSet.has(p.matchup)) return null;
+          const pm = typeof normMatchupStr === 'function' ? normMatchupStr(p.matchup) : p.matchup;
+          if (rawSchedFinals.has(pm) || rawSchedFinals.has(p.matchup)) return null;
+          if (activeGamesForInj.length && !activeMatchupSet.has(pm) && !activeMatchupSet.has(p.matchup)) return null;
           const matchesQuery = !q || p.name.toLowerCase().includes(q) || p.matchup.toLowerCase().includes(q) || p.badges.toLowerCase().includes(q);
           if (!matchesQuery) return null;
 
@@ -11740,15 +11776,19 @@
         { id: 'soccer', label: 'Soccer' },
         { id: 'bankroll', label: 'Bankroll & Education' },
         { id: 'receipts', label: 'Verified Receipts' },
-        { id: 'lineshopper', label: 'Line Shopper' }
+        { id: 'lineshopper', label: 'Line Shopper' },
+        { id: 'admin', label: 'TSA Admin' }
       ];
+      const adminUnlocked = typeof isTsaAdminUnlocked === 'function' ? isTsaAdminUnlocked() : false;
       document.querySelectorAll('.sport-tab').forEach((btn, idx) => {
         const p = pages[idx];
+        if (!p) return;
         const isActive = state.activeSport === p.id;
         btn.textContent = p.label;
-        btn.className = 'sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ' + (
-          isActive ? 'bg-cyan-600 text-white shadow' : 'bg-panel text-slate-300 border border-slate-800 hover:bg-slate-800'
-        );
+        const hideAdmin = p.id === 'admin' && !adminUnlocked;
+        const activeCls = p.id === 'admin' ? 'bg-amber-600 text-white shadow' : 'bg-cyan-600 text-white shadow';
+        const idleCls = p.id === 'admin' ? 'bg-amber-950/40 text-amber-300 border border-amber-500/40 hover:bg-amber-900/50' : 'bg-panel text-slate-300 border border-slate-800 hover:bg-slate-800';
+        btn.className = 'sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ' + (isActive ? activeCls : idleCls) + (hideAdmin ? ' hidden' : '');
       });
 
       const isHome = state.activeSport === 'home';
@@ -11756,8 +11796,9 @@
       const isBankroll = state.activeSport === 'bankroll';
       const isReceipts = state.activeSport === 'receipts';
       const isLineShopper = state.activeSport === 'lineshopper';
+      const isAdminPage = state.activeSport === 'admin' && adminUnlocked;
       const isGameRead = !!state.activeGameReadId;
-      const isSportPage = !isHome && !isSchedule && !isBankroll && !isReceipts && !isLineShopper && !isGameRead;
+      const isSportPage = !isHome && !isSchedule && !isBankroll && !isReceipts && !isLineShopper && !isAdminPage && !isGameRead;
 
       document.getElementById('subTabsBar').classList.toggle('hidden', !isSportPage);
       document.getElementById('scheduleSubTabsBar').classList.toggle('hidden', !isSchedule || isGameRead);
@@ -11766,6 +11807,7 @@
       document.getElementById('bankrollPageView').classList.toggle('hidden', !isBankroll || isGameRead);
       document.getElementById('receiptsPageView')?.classList.toggle('hidden', !isReceipts || isGameRead);
       document.getElementById('lineShopperPageView')?.classList.toggle('hidden', !isLineShopper || isGameRead);
+      document.getElementById('adminPageView')?.classList.toggle('hidden', !isAdminPage || isGameRead);
       document.getElementById('sportPageView').classList.toggle('hidden', !isSportPage);
       document.getElementById('gameReadPageView').classList.toggle('hidden', !isGameRead);
 
@@ -19523,6 +19565,7 @@
       if (typeof renderHomeVerifiedReceipts === "function") renderHomeVerifiedReceipts();
       if (typeof renderBankrollPage === "function") renderBankrollPage();
       if (typeof renderLineShopperPage === "function") renderLineShopperPage();
+      if (typeof renderAdminDashboard === "function" && state.activeSport === 'admin') renderAdminDashboard();
       document.querySelectorAll('.prob-preset-btn').forEach(btn => {
         const val = Number(btn.dataset.probPreset);
         const isActive = state.threshold === val;
@@ -19539,6 +19582,277 @@
     // =========================================================================
     // SUPABASE AUTH CONFIG (Paste your Project URL & anon key from supabase.com)
     // =========================================================================
+    const TSA_ADMIN_EMAILS = ['YOUR_ADMIN_EMAIL'];
+    let tsaAdminKeySession = '';
+    try { tsaAdminKeySession = sessionStorage.getItem('tsa_admin_key') || ''; } catch(_) {}
+    let tsaAdminEmailMatch = false;
+    let tsaAdminBackendState = { loading: false, data: null, error: null };
+    let tsaAdminQaReport = null;
+    let tsaAdminRepeatSpots = null;
+
+    function isTsaAdminUnlocked() {
+      return Boolean(tsaAdminKeySession) || tsaAdminEmailMatch;
+    }
+
+    function openAdminUnlockModal() {
+      const m = document.getElementById('tsaAdminUnlockModal');
+      if (m) m.classList.remove('hidden');
+      setTimeout(() => document.getElementById('tsaAdminKeyInput')?.focus(), 50);
+    }
+
+    async function fetchAdminBackendStatus() {
+      const baseUrl = (state.backendUrl || 'https://tsa-odds-backend.onrender.com').replace(/\/$/, '');
+      tsaAdminBackendState = { loading: true, data: tsaAdminBackendState.data, error: null };
+      renderAdminDashboard();
+      try {
+        const res = await fetch(`${baseUrl}/api/admin/status`, {
+          headers: { 'x-tsa-admin-key': tsaAdminKeySession || '' }
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          tsaAdminBackendState = { loading: false, data: null, error: json.error || `HTTP ${res.status}`, needsEnvSetup: !!json.needsEnvSetup };
+        } else {
+          tsaAdminBackendState = { loading: false, data: json, error: null };
+        }
+      } catch (e) {
+        tsaAdminBackendState = { loading: false, data: null, error: e.message || 'Backend unreachable' };
+      }
+      renderAdminDashboard();
+    }
+
+    async function clearAdminBackendCache() {
+      const baseUrl = (state.backendUrl || 'https://tsa-odds-backend.onrender.com').replace(/\/$/, '');
+      try {
+        const res = await fetch(`${baseUrl}/api/admin/cache/clear`, {
+          headers: { 'x-tsa-admin-key': tsaAdminKeySession || '' }
+        });
+        const json = await res.json();
+        if (res.ok) {
+          alert(`Cleared ${json.clearedEntries ?? 0} cached odds entries on Render.`);
+          fetchAdminBackendStatus();
+        } else {
+          alert(json.error || 'Could not clear cache.');
+        }
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    }
+
+    function runAdminQaAudit() {
+      const sports = ['nba', 'wnba', 'ncaab', 'nfl', 'cfb', 'soccer'];
+      const issues = [];
+      let checkedGames = 0;
+      let checkedPlayers = 0;
+
+      sports.forEach(sp => {
+        const allGames = typeof getGamesForSport === 'function' ? (getGamesForSport(sp) || []) : (DATA[sp]?.games || []);
+        const activeGames = typeof getActiveGames === 'function' ? (getActiveGames(sp) || []) : allGames;
+        const activePlayers = typeof getActivePlayers === 'function' ? (getActivePlayers(sp) || []) : (DATA[sp]?.players || []);
+        checkedGames += allGames.length;
+        checkedPlayers += activePlayers.length;
+
+        activeGames.forEach(g => {
+          const st = String(g.status || g.state || '').toUpperCase();
+          if (st.includes('FINAL') || st === 'POST') {
+            issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: g.matchup || `${g.away} @ ${g.home}`, msg: 'FINAL game leaked into getActiveGames()' });
+          }
+          if (!g.away || !g.home || String(g.away).includes('undefined') || String(g.home).includes('undefined')) {
+            issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: g.id || 'unknown', msg: 'Missing or undefined away/home team code' });
+          }
+          if (g.prob == null || isNaN(Number(g.prob))) {
+            issues.push({ severity: 'MED', sport: sp.toUpperCase(), target: `${g.away} @ ${g.home}`, msg: 'Missing or NaN win probability' });
+          }
+          if (sp === 'soccer' && (!g.awayFull || !g.homeFull || g.awayFull === g.away)) {
+            issues.push({ severity: 'LOW', sport: 'SOCCER', target: `${g.away} @ ${g.home}`, msg: 'Missing full Soccer club display name' });
+          }
+        });
+
+        activePlayers.forEach(p => {
+          if (!p.name || String(p.name).includes('undefined')) {
+            issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: p.team || 'unknown', msg: 'Player record missing name' });
+          }
+          if (String(p.injuryStatus || '').toUpperCase() === 'OUT') {
+            issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: p.name, msg: 'OUT player leaked past Engine 1 Injury Firewall' });
+          }
+        });
+      });
+
+      tsaAdminQaReport = {
+        ranAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        checkedGames,
+        checkedPlayers,
+        issues
+      };
+      renderAdminDashboard();
+    }
+
+    function runAdminRepeatSpotScan() {
+      const sports = ['nba', 'wnba', 'ncaab', 'nfl', 'cfb', 'soccer'];
+      const spots = [];
+      sports.forEach(sp => {
+        const players = typeof getActivePlayers === 'function' ? (getActivePlayers(sp) || []) : [];
+        players.forEach(p => {
+          const prob = Number(p.trueProb || p.prob || 0);
+          const cv = Number(p.cv || p.cvPct || 99);
+          if (prob >= 80 && cv <= 18) {
+            spots.push({
+              sport: sp.toUpperCase(),
+              player: p.name,
+              team: p.team,
+              stat: `${p.stat || p.prop || ''} ${p.line ?? ''}`.trim(),
+              prob: prob.toFixed(1),
+              cv: cv.toFixed(1),
+              note: prob >= 88 ? 'Elite 88%+ Core Floor + Low Variance' : '80%+ Discipline Floor Match'
+            });
+          }
+        });
+      });
+      spots.sort((a, b) => Number(b.prob) - Number(a.prob));
+      tsaAdminRepeatSpots = {
+        ranAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        spots: spots.slice(0, 12)
+      };
+      renderAdminDashboard();
+    }
+
+    function renderAdminDashboard() {
+      const body = document.getElementById('adminDashboardBody');
+      if (!body || !isTsaAdminUnlocked()) return;
+
+      const supaConnected = typeof TSA_SUPABASE_URL === 'string' && TSA_SUPABASE_URL.startsWith('https://') && !TSA_SUPABASE_URL.includes('YOUR_SUPABASE_URL');
+      const sports = ['nba', 'wnba', 'ncaab', 'nfl', 'cfb', 'soccer'];
+      let totalActive = 0, totalLive = 0, totalFinal = 0;
+      sports.forEach(sp => {
+        const all = typeof getGamesForSport === 'function' ? (getGamesForSport(sp) || []) : (DATA[sp]?.games || []);
+        const act = typeof getActiveGames === 'function' ? (getActiveGames(sp) || []) : all;
+        totalActive += act.length;
+        all.forEach(g => {
+          const st = String(g.status || g.state || '').toUpperCase();
+          if (st === 'LIVE' || st === 'IN') totalLive += 1;
+          else if (st.includes('FINAL') || st === 'POST') totalFinal += 1;
+        });
+      });
+
+      const b = tsaAdminBackendState;
+      const bData = b.data;
+      const qa = tsaAdminQaReport;
+      const rs = tsaAdminRepeatSpots;
+
+      body.innerHTML = `
+        <div class="rounded-2xl border border-amber-500/40 bg-gradient-to-r from-slate-900 via-amber-950/20 to-slate-900 p-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="rounded-full bg-amber-500/20 border border-amber-500/40 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Admin Only</span>
+              <span class="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">TSA Robotics Suite</span>
+            </div>
+            <h2 class="text-xl font-extrabold text-white mt-1.5">TSA Command Center &amp; Robotics</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Private operations panel for Render health, Odds API quota, QA Audit Bot (#8), and Repeat-Spot Finder (#16).</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="adminPingBackendBtn" type="button" class="rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-cyan-500 transition">Ping Render Backend</button>
+            <button id="adminClearCacheBtn" type="button" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-700 transition">Clear Odds Cache</button>
+            <button id="adminLockBtn" type="button" class="rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-900/50 transition">Lock Admin</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-cyan-400">Render Odds Backend</div>
+            ${b.loading ? '<div class="text-xs text-slate-400">Checking Render status...</div>' : bData ? `
+              <div class="text-sm font-extrabold text-emerald-400">ONLINE &bull; ${bData.mode}</div>
+              <div class="grid grid-cols-2 gap-2 text-xs pt-1">
+                <div class="rounded-lg bg-slate-900 p-2"><span class="text-slate-400 block text-[10px]">Odds API Left</span><span class="font-bold text-white">${bData.metrics?.oddsApiRemaining ?? '--'} / 500</span></div>
+                <div class="rounded-lg bg-slate-900 p-2"><span class="text-slate-400 block text-[10px]">Cache Hits / Entries</span><span class="font-bold text-white">${bData.metrics?.cacheHits ?? 0} / ${bData.cacheEntries ?? 0}</span></div>
+              </div>
+            ` : `
+              <div class="text-xs font-semibold text-amber-300">${b.error || 'Click "Ping Render Backend" to connect.'}</div>
+              <div class="text-[11px] text-slate-400">Set <code class="text-amber-300">TSA_ADMIN_KEY</code> in Render Environment Variables to unlock remote metrics.</div>
+            `}
+          </div>
+
+          <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Auth &amp; Subscriptions (#1 / #13)</div>
+            <div class="text-sm font-extrabold ${supaConnected ? 'text-emerald-400' : 'text-amber-300'}">${supaConnected ? 'Supabase Auth Connected' : 'Supabase Keys Pending'}</div>
+            <div class="text-xs text-slate-400">Subscription Gate: <span class="font-bold text-white">100% Free Mode</span> (Stripe Pro tier stays off until you enable it).</div>
+          </div>
+
+          <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-400">Live 6-Sport Slate</div>
+            <div class="grid grid-cols-3 gap-2 text-xs pt-1">
+              <div class="rounded-lg bg-slate-900 p-2 text-center"><span class="text-slate-400 block text-[10px]">Active</span><span class="font-extrabold text-emerald-400 text-base">${totalActive}</span></div>
+              <div class="rounded-lg bg-slate-900 p-2 text-center"><span class="text-slate-400 block text-[10px]">LIVE</span><span class="font-extrabold text-rose-400 text-base">${totalLive}</span></div>
+              <div class="rounded-lg bg-slate-900 p-2 text-center"><span class="text-slate-400 block text-[10px]">FINAL</span><span class="font-extrabold text-slate-300 text-base">${totalFinal}</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold text-white">TSA Robotics &bull; QA &amp; Data Audit Bot (#8)</h3>
+                <p class="text-[11px] text-slate-400">Scans all 6 sports for NaN/undefined blanks, FINAL leaks, OUT player leaks &amp; Soccer club names.</p>
+              </div>
+              <button id="adminRunQaBtn" type="button" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 transition">Run QA Audit</button>
+            </div>
+            ${qa ? `
+              <div class="rounded-lg border ${qa.issues.length === 0 ? 'border-emerald-500/40 bg-emerald-950/20' : 'border-amber-500/40 bg-amber-950/20'} p-3 text-xs space-y-2">
+                <div class="flex items-center justify-between font-bold">
+                  <span class="${qa.issues.length === 0 ? 'text-emerald-300' : 'text-amber-300'}">${qa.issues.length === 0 ? 'ALL CLEAR — 0 Issues Found' : `${qa.issues.length} Flagged Item(s) in Approval Queue`}</span>
+                  <span class="text-[10px] text-slate-400">${qa.checkedGames} games &bull; ${qa.checkedPlayers} players &bull; ${qa.ranAt}</span>
+                </div>
+                ${qa.issues.slice(0, 8).map(it => `
+                  <div class="rounded bg-slate-900/90 px-2.5 py-1.5 flex items-center justify-between gap-2">
+                    <div><span class="font-bold text-amber-300">[${it.sport}]</span> <span class="text-white font-semibold">${it.target}</span> &mdash; <span class="text-slate-300">${it.msg}</span></div>
+                    <span class="text-[10px] font-bold text-rose-300">${it.severity}</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : '<div class="text-xs text-slate-500 italic">Click "Run QA Audit" to scan the current live slate.</div>'}
+          </div>
+
+          <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold text-white">TSA Robotics &bull; Repeat-Spot Finder (#16)</h3>
+                <p class="text-[11px] text-slate-400">Matches active 80%+ True Probability &amp; low-CV% spots against your winning receipt profile.</p>
+              </div>
+              <button id="adminRunRepeatBtn" type="button" class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-500 transition">Scan Repeat Spots</button>
+            </div>
+            ${rs ? `
+              <div class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                <div class="text-[10px] text-slate-400">Found ${rs.spots.length} qualifying spot(s) &bull; ${rs.ranAt}</div>
+                ${rs.spots.length === 0 ? '<div class="text-xs text-slate-400">No active 80%+ / low-CV% repeat spots loaded on this slate yet.</div>' : rs.spots.map(s => `
+                  <div class="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span class="font-bold text-cyan-300">[${s.sport}]</span>
+                      <span class="font-bold text-white">${s.player}</span> <span class="text-slate-400">(${s.team})</span>
+                      <div class="text-[11px] text-slate-300">${s.stat} &bull; ${s.note}</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="font-extrabold text-emerald-400">${s.prob}%</div>
+                      <div class="text-[10px] text-slate-400">CV ${s.cv}%</div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : '<div class="text-xs text-slate-500 italic">Click "Scan Repeat Spots" to analyze today&apos;s active slate.</div>'}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('adminPingBackendBtn')?.addEventListener('click', fetchAdminBackendStatus);
+      document.getElementById('adminClearCacheBtn')?.addEventListener('click', clearAdminBackendCache);
+      document.getElementById('adminRunQaBtn')?.addEventListener('click', runAdminQaAudit);
+      document.getElementById('adminRunRepeatBtn')?.addEventListener('click', runAdminRepeatSpotScan);
+      document.getElementById('adminLockBtn')?.addEventListener('click', () => {
+        tsaAdminKeySession = '';
+        try { sessionStorage.removeItem('tsa_admin_key'); } catch(_) {}
+        if (state.activeSport === 'admin') state.activeSport = 'home';
+        renderAll();
+      });
+    }
+
     const TSA_SUPABASE_URL = 'YOUR_SUPABASE_URL';
     const TSA_SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
     let tsaAuthMode = 'signin';
@@ -19572,6 +19886,9 @@
           if (gate) gate.classList.add('hidden');
           if (userPill) userPill.classList.remove('hidden');
           if (userEmailEl) userEmailEl.textContent = session.user.email || 'Member';
+          const uEmail = String(session.user.email || '').toLowerCase();
+          tsaAdminEmailMatch = Boolean(uEmail && TSA_ADMIN_EMAILS.map(x => x.toLowerCase()).includes(uEmail));
+          if (typeof renderNavigation === 'function') renderNavigation();
         } else {
           if (gate) gate.classList.remove('hidden');
           if (userPill) userPill.classList.add('hidden');
@@ -19633,6 +19950,51 @@
 
     document.addEventListener('DOMContentLoaded', () => {
       initTsaAuth();
+      (function initAdminTrigger() {
+        let tapCount = 0;
+        let tapTimer = null;
+        document.getElementById('tsaBrandTrigger')?.addEventListener('click', () => {
+          tapCount += 1;
+          clearTimeout(tapTimer);
+          tapTimer = setTimeout(() => { tapCount = 0; }, 1600);
+          if (tapCount >= 5) {
+            tapCount = 0;
+            openAdminUnlockModal();
+          }
+        });
+        document.addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toUpperCase() === 'A') {
+            e.preventDefault();
+            openAdminUnlockModal();
+          }
+        });
+        if (new URLSearchParams(window.location.search).get('admin') === '1' && !isTsaAdminUnlocked()) {
+          openAdminUnlockModal();
+        }
+        document.getElementById('closeAdminUnlockBtn')?.addEventListener('click', () => {
+          document.getElementById('tsaAdminUnlockModal')?.classList.add('hidden');
+        });
+        document.getElementById('tsaAdminUnlockForm')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const key = document.getElementById('tsaAdminKeyInput')?.value.trim() || '';
+          const msg = document.getElementById('tsaAdminUnlockMsg');
+          if (!key) return;
+          tsaAdminKeySession = key;
+          try { sessionStorage.setItem('tsa_admin_key', key); } catch(_) {}
+          if (msg) {
+            msg.className = 'rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-3 py-2 text-[11px] text-emerald-300';
+            msg.textContent = 'Admin unlocked! Opening TSA Admin & Robotics...';
+            msg.classList.remove('hidden');
+          }
+          setTimeout(() => {
+            document.getElementById('tsaAdminUnlockModal')?.classList.add('hidden');
+            state.activeGameReadId = null;
+            state.activeSport = 'admin';
+            renderAll();
+            fetchAdminBackendStatus();
+          }, 350);
+        });
+      })();
       loadState();
       document.getElementById('thresholdInput').value = state.threshold;
 
