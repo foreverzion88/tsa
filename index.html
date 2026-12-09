@@ -12323,15 +12323,29 @@
       if (nflEl) nflEl.innerHTML = nflPool.length ? nflPool.map(x => buildHomeMatchupCardHtml(x.label, x.key, x.g, x.col)).join('') : `<div class="text-xs text-slate-400 p-2">No NFL matchups today.</div>`;
       const liveSec = document.getElementById('homeLiveGamesSection');
       const liveGrid = document.getElementById('homeLiveGamesGrid');
-      const livePool = [
-        ...nbaGames.filter(g => g.gameStatus === 'LIVE').map(g => ({ label: 'NBA LIVE', key: 'nba', g, col: 'text-rose-300' })),
-        ...(state.scheduleGames || []).filter(sg => sg.status === 'LIVE').map(sg => ({
-          label: `${(state.scheduleSport || 'LIVE').toUpperCase()} LIVE`,
-          key: state.scheduleSport || 'nba',
-          g: { id: sg.id || `live_${sg.away}_${sg.home}`, matchup: `${sg.away} @ ${sg.home}`, time: `LIVE ${sg.awayScore ?? 0}-${sg.homeScore ?? 0}`, fav: sg.home, mlProb: 58.0, dkSide: sg.dkOdds || `${sg.home}`, dkTotal: sg.dkTotal || 'O/U --' },
+      const livePool = [];
+      const liveSeen = new Set();
+      const normLiveKey = (k, m) => `${String(k || 'nba').toLowerCase()}__${typeof normMatchupStr === 'function' ? normMatchupStr(m) : String(m || '').toUpperCase()}`;
+      nbaGames.filter(g => g.gameStatus === 'LIVE').forEach(g => {
+        const lk = normLiveKey('nba', g.matchup);
+        if (!liveSeen.has(lk)) {
+          liveSeen.add(lk);
+          livePool.push({ label: 'NBA LIVE', key: 'nba', g, col: 'text-rose-300' });
+        }
+      });
+      (state.scheduleGames || []).filter(sg => sg.status === 'LIVE').forEach(sg => {
+        const spKey = (sg.sport || (state.scheduleSport && state.scheduleSport !== 'all' ? state.scheduleSport : 'nba')).toLowerCase();
+        const mStr = typeof normMatchupStr === 'function' ? normMatchupStr(`${sg.away} @ ${sg.home}`) : `${sg.away} @ ${sg.home}`;
+        const lk = normLiveKey(spKey, mStr);
+        if (liveSeen.has(lk)) return;
+        liveSeen.add(lk);
+        livePool.push({
+          label: `${spKey.toUpperCase()} LIVE`,
+          key: spKey,
+          g: { id: sg.id || `live_${sg.away}_${sg.home}`, matchup: mStr, awayFull: sg.awayFull, homeFull: sg.homeFull, time: `LIVE ${sg.awayScore ?? 0}-${sg.homeScore ?? 0}`, fav: sg.away, mlProb: 55.0, dkSide: sg.dkOdds || `${sg.away} / ${sg.home}`, dkTotal: sg.dkTotal || 'O/U --', gameStatus: 'LIVE', liveScoreText: `LIVE • ${sg.away} ${sg.awayScore ?? 0} - ${sg.home} ${sg.homeScore ?? 0}` },
           col: 'text-rose-300'
-        }))
-      ];
+        });
+      });
       if (liveSec && liveGrid) {
         liveSec.classList.toggle('hidden', livePool.length === 0);
         if (livePool.length) {
