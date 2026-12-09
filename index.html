@@ -10695,6 +10695,7 @@
         const altSpreadVal = Math.max(0.5, +(10.5 - margin).toFixed(1));
         return {
           id: `sched_${idx}_${awT}_${hmT}`,
+          gameDate: sg.gameDate || state.selectedDate || formatDateYmd(new Date()),
           awayId: sg.awayId || null,
           homeId: sg.homeId || null,
           matchup: `${awT} @ ${hmT}`, time: sg.time, fav: favTeam, projMargin: margin,
@@ -11331,22 +11332,47 @@
           liveGames = NFL_SLATE_GAMES_2627.map(g => ({ matchup: g.matchup, away: g.matchup.split('@')[0].trim(), home: g.matchup.split('@')[1].trim(), awayScore: null, homeScore: null, status: 'UPCOMING', detail: g.luckTag || 'NFL Upcoming', time: g.time, dkOdds: g.dkSide, dkTotal: g.dkTotal, spreadVal: g.projMargin, ouVal: g.projTotal }));
         } else if (state.scheduleSport === 'soccer' && typeof SOCCER_SLATE_GAMES_2627 !== 'undefined') {
           liveGames = SOCCER_SLATE_GAMES_2627.map(g => ({ matchup: g.matchup, away: g.matchup.split('@')[0].trim(), home: g.matchup.split('@')[1].trim(), awayScore: null, homeScore: null, status: 'UPCOMING', detail: g.luckTag || 'Soccer Upcoming', time: g.time, dkOdds: g.dkSide, dkTotal: g.dkTotal, spreadVal: g.projMargin, ouVal: g.projTotal }));
-        } else if (state.scheduleSport === 'nba') {
-          const allNbaTeams = Object.keys(ALL30_META_2627 || {});
-          if (allNbaTeams.length >= 10) {
-            const seed = ymd.split('-').reduce((a, b) => a + Number(b), 0);
-            const pairs = [];
-            for (let i = 0; i < 10; i += 2) {
-              const aw = allNbaTeams[(seed + i) % allNbaTeams.length];
-              const hm = allNbaTeams[(seed + i + 5) % allNbaTeams.length];
-              if (aw !== hm) pairs.push({ matchup: `${aw} @ ${hm}`, away: aw, home: hm, awayScore: null, homeScore: null, status: 'UPCOMING', detail: 'Upcoming Schedule (Offline Fallback)', time: '7:30 PM', dkOdds: `${hm} -3.5`, dkTotal: 'O/U 222.5', spreadVal: 3.5, ouVal: 222.5 });
-            }
-            if (pairs.length) liveGames = pairs;
-          }
         }
       }
+      if (state.scheduleSport === 'nba' && Array.isArray(liveGames) && liveGames.length === 0) {
+        const [ty, tm, td] = ymd.split('-').map(Number);
+        const tomDt = new Date(ty, tm - 1, td + 1);
+        const tomYmd = formatDateYmd(tomDt);
+        state.tomorrowNbaDate = tomYmd;
+        try {
+          const tomRes = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${tomYmd.replace(/-/g, '')}`);
+          if (tomRes.ok) {
+            const tomJson = await tomRes.json();
+            const tomEvs = Array.isArray(tomJson.events) ? tomJson.events : [];
+            const tomRaw = tomEvs.map(ev => {
+              const comp = ev.competitions?.[0];
+              const awayC = comp?.competitors?.find(c => c.homeAway === 'away');
+              const homeC = comp?.competitors?.find(c => c.homeAway === 'home');
+              const dt = new Date(ev.date);
+              return {
+                id: ev.id,
+                matchup: `${awayC?.team?.abbreviation || 'AWY'} @ ${homeC?.team?.abbreviation || 'HME'}`,
+                away: awayC?.team?.abbreviation || 'AWY',
+                home: homeC?.team?.abbreviation || 'HME',
+                status: 'UPCOMING',
+                gameDate: tomYmd,
+                time: isNaN(dt.getTime()) ? 'TBD' : dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+                dkOdds: comp?.odds?.[0]?.details || null,
+                dkTotal: comp?.odds?.[0]?.overUnder ? `O/U ${comp.odds[0].overUnder}` : null,
+                spreadVal: comp?.odds?.[0]?.spread || null,
+                ouVal: comp?.odds?.[0]?.overUnder || null
+              };
+            });
+            state.tomorrowNbaGames = buildGamesFromSchedule(tomRaw).map(tg => ({ ...tg, gameDate: tomYmd }));
+          }
+        } catch (_) { state.tomorrowNbaGames = []; }
+      } else if (state.scheduleSport === 'nba' && Array.isArray(liveGames) && liveGames.length > 0) {
+        state.tomorrowNbaGames = [];
+        state.tomorrowNbaDate = '';
+      }
+
       if (liveGames !== null) {
-        state.scheduleGames = liveGames;
+        state.scheduleGames = liveGames.map(lg => ({ ...lg, gameDate: lg.gameDate || ymd }));
         badge.textContent = 'Live Scoreboard';
         badge.className = 'rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-300';
       } else if (state.scheduleSport === 'nba' && SCHEDULE_CACHE[ymd]) {
@@ -11398,6 +11424,8 @@
       selectedDate: formatDateYmd(new Date()),
       scheduleSport: 'nba',
       scheduleGames: [],
+      tomorrowNbaGames: [],
+      tomorrowNbaDate: '',
       activeSport: 'home', // 'home' | 'schedule' | 'nba' | 'nfl' | 'soccer'
       activeTab: 'ml',     // 'ml' | 'spread' | 'totals' | 'props'
       threshold: 80,
@@ -12242,7 +12270,7 @@
             <div class="flex items-center justify-between gap-2 text-xs">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold ${badgeColor}">${sportLabel}</span>
-                <span class="text-slate-400 font-medium">${g.time || ''}</span>
+                <span class="text-slate-300 font-semibold">${formatShortDateLabel(g.gameDate || state.selectedDate)} &bull; ${g.time || 'TBD'}</span>
                 ${getGameStatusInfo(g).badgeHtml}
               </div>
               <span class="text-cyan-400 font-bold text-[11px]">Open Overview &rarr;</span>
@@ -12295,29 +12323,61 @@
         `;
       };
 
-      const selMonth = Number((state.selectedDate || '2026-12-08').split('-')[1]) || 12;
+      const formatShortDateLabel = (ymdStr) => {
+        if (!ymdStr || !String(ymdStr).includes('-')) return '';
+        const [yy, mm, dd] = String(ymdStr).split('-').map(Number);
+        const dObj = new Date(yy, mm - 1, dd);
+        return isNaN(dObj.getTime()) ? ymdStr : dObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      };
+      const selYmd = state.selectedDate || formatDateYmd(new Date());
+      const [selY, selM, selD] = selYmd.split('-').map(Number);
+      const selWeekday = new Date(selY, selM - 1, selD).toLocaleDateString('en-US', { weekday: 'short' });
+      const isTodayGameOnly = (g) => {
+        if (!g) return false;
+        if (g.gameDate) return g.gameDate === selYmd;
+        const t = String(g.time || '');
+        const hasWd = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/i.test(t);
+        if (hasWd) return t.toLowerCase().startsWith(selWeekday.toLowerCase());
+        return true;
+      };
+      const selMonth = selM || 12;
       const isWnbaInSeason = selMonth >= 5 && selMonth <= 10;
       const isCfbInSeason = selMonth >= 8 || selMonth <= 1;
       const isNflInSeason = selMonth >= 9 || selMonth <= 2;
       const isActiveGameItem = (g) => g && getGameStatusInfo(g).status !== 'FINAL';
 
-      const activeNbaHome = nbaGames.filter(isActiveGameItem);
+      const activeNbaHome = nbaGames.filter(g => isActiveGameItem(g) && isTodayGameOnly(g));
+      const tomNbaHome = (state.tomorrowNbaGames || []).filter(isActiveGameItem);
       const bballPool = [
         ...activeNbaHome.slice(0, 6).map(g => ({ label: 'NBA', key: 'nba', g, col: 'text-cyan-300' })),
-        ...(isWnbaInSeason && typeof WNBA_SLATE_GAMES_2627 !== 'undefined' ? WNBA_SLATE_GAMES_2627.filter(isActiveGameItem).slice(0, 2).map(g => ({ label: 'WNBA', key: 'wnba', g, col: 'text-rose-300' })) : [])
+        ...(isWnbaInSeason && typeof WNBA_SLATE_GAMES_2627 !== 'undefined' ? WNBA_SLATE_GAMES_2627.filter(g => isActiveGameItem(g) && isTodayGameOnly(g)).slice(0, 2).map(g => ({ label: 'WNBA', key: 'wnba', g, col: 'text-rose-300' })) : [])
       ];
       const collegePool = [
-        ...(typeof NCAAB_SLATE_GAMES_2627 !== 'undefined' ? NCAAB_SLATE_GAMES_2627.filter(isActiveGameItem).slice(0, 4).map(g => ({ label: 'NCAAB', key: 'ncaab', g, col: 'text-emerald-300' })) : []),
-        ...(isCfbInSeason && typeof CFB_SLATE_GAMES_2627 !== 'undefined' ? CFB_SLATE_GAMES_2627.filter(isActiveGameItem).slice(0, 4).map(g => ({ label: 'CFB', key: 'cfb', g, col: 'text-amber-300' })) : [])
+        ...(typeof NCAAB_SLATE_GAMES_2627 !== 'undefined' ? NCAAB_SLATE_GAMES_2627.filter(g => isActiveGameItem(g) && isTodayGameOnly(g)).slice(0, 4).map(g => ({ label: 'NCAAB', key: 'ncaab', g, col: 'text-emerald-300' })) : []),
+        ...(isCfbInSeason && typeof CFB_SLATE_GAMES_2627 !== 'undefined' ? CFB_SLATE_GAMES_2627.filter(g => isActiveGameItem(g) && isTodayGameOnly(g)).slice(0, 4).map(g => ({ label: 'CFB', key: 'cfb', g, col: 'text-amber-300' })) : [])
       ];
-      const nflPool = (isNflInSeason && typeof NFL_SLATE_GAMES_2627 !== 'undefined' ? NFL_SLATE_GAMES_2627.filter(isActiveGameItem).slice(0, 6).map(g => ({ label: 'NFL', key: 'nfl', g, col: 'text-indigo-300' })) : []);
-      const soccerPool = (typeof SOCCER_SLATE_GAMES_2627 !== 'undefined' ? SOCCER_SLATE_GAMES_2627.filter(isActiveGameItem).slice(0, 6).map(g => ({ label: (g.league === 'esp.1' ? 'LA LIGA' : g.league === 'mex.1' ? 'LIGA MX' : g.league === 'uefa.champions' ? 'UCL' : g.league === 'usa.1' ? 'MLS' : 'EPL'), key: 'soccer', g, col: 'text-amber-300' })) : []);
+      const nflPool = (isNflInSeason && typeof NFL_SLATE_GAMES_2627 !== 'undefined' ? NFL_SLATE_GAMES_2627.filter(g => isActiveGameItem(g) && isTodayGameOnly(g)).slice(0, 6).map(g => ({ label: 'NFL', key: 'nfl', g, col: 'text-indigo-300' })) : []);
+      const soccerPool = (typeof SOCCER_SLATE_GAMES_2627 !== 'undefined' ? SOCCER_SLATE_GAMES_2627.filter(g => isActiveGameItem(g) && isTodayGameOnly(g)).slice(0, 6).map(g => ({ label: (g.league === 'esp.1' ? 'LA LIGA' : g.league === 'mex.1' ? 'LIGA MX' : g.league === 'uefa.champions' ? 'UCL' : g.league === 'usa.1' ? 'MLS' : 'EPL'), key: 'soccer', g, col: 'text-amber-300' })) : []);
 
       const bballSub = document.querySelector('#homeBballList')?.parentElement?.querySelector('p');
-      if (bballSub) bballSub.textContent = isWnbaInSeason ? 'NBA • WNBA Active Matchups' : 'NBA Active Matchups (WNBA Offseason)';
+      if (bballSub) bballSub.textContent = isWnbaInSeason ? `Daily Matchups • ${formatShortDateLabel(selYmd)}` : `Daily Matchups (${formatShortDateLabel(selYmd)}) • WNBA Offseason`;
 
       const bballEl = document.getElementById('homeBballList');
-      if (bballEl) bballEl.innerHTML = bballPool.length ? bballPool.map(x => buildHomeMatchupCardHtml(x.label, x.key, x.g, x.col)).join('') : `<div class="text-xs text-slate-400 p-2">No basketball matchups today.</div>`;
+      if (bballEl) {
+        if (bballPool.length) {
+          bballEl.innerHTML = bballPool.map(x => buildHomeMatchupCardHtml(x.label, x.key, x.g, x.col)).join('');
+        } else if (tomNbaHome.length) {
+          const tomLabel = formatShortDateLabel(state.tomorrowNbaDate);
+          bballEl.innerHTML = `
+            <div class="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-300">
+              No basketball games scheduled for <span class="font-bold text-white">${formatShortDateLabel(selYmd)}</span>. Showing <span class="font-bold text-cyan-300">Tomorrow (${tomLabel})</span>:
+            </div>
+            ${tomNbaHome.slice(0, 6).map(g => buildHomeMatchupCardHtml('NBA TOMORROW', 'nba', g, 'text-amber-300')).join('')}
+          `;
+        } else {
+          bballEl.innerHTML = `<div class="text-xs text-slate-400 p-2">No basketball matchups scheduled for ${formatShortDateLabel(selYmd)}.</div>`;
+        }
+      }
       const colEl = document.getElementById('homeCollegeList');
       if (colEl) colEl.innerHTML = collegePool.length ? collegePool.map(x => buildHomeMatchupCardHtml(x.label, x.key, x.g, x.col)).join('') : `<div class="text-xs text-slate-400 p-2">No college matchups today.</div>`;
       const nflEl = document.getElementById('homeNflList');
