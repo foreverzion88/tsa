@@ -366,7 +366,7 @@
   // #17: Team Identity & Coaching Style Tab ("Team DNA")
   const TEAM_DNA_PROFILES = [
     { team: 'BOS', sport: 'NBA', style: '5-Out 3PT Volume & Perimeter Switching', lean: 'Heavy 3PA (48+ 3PA/G) • Top-5 Wing 3PT Lockdown Defense', key: 'Opposing shooters face low-volume 3PM risk; Celtics shooters thrive on drive-and-kick.' },
-    { team: 'NYK', sport: 'NBA', style: 'Half-Court Grind & Offensive Glass', lean: 'Slow Pace • Elite Offensive Rebounding (Mitchell Robinson / Towns)', key: 'Favors Unders in slow half-court games and rebounding props.' },
+    { team: 'NYK', sport: 'NBA', style: 'Half-Court Execution & Offensive Glass', lean: 'Controlled Pace • Elite Rebounding (Towns / Drummond / Hart)', key: 'Favors Unders in slow half-court games and Towns/Hart rebounding props.' },
     { team: 'IND', sport: 'NBA', style: 'Turbo Transition & Early-Clock Pace', lean: 'Top-3 Pace • Haliburton Pick-and-Roll & Rim/Corner 3s', key: 'Raises opponent possessions and Over/Assist ceilings when Haliburton is active.' },
     { team: 'OKC', sport: 'NBA', style: 'Ball-Pressure Turnover Force & Drive-Kick', lean: '#1 Defensive Rating • Forces steals & transition points', key: 'Opposing ball-handlers face turnover & efficiency pressure.' },
     { team: 'DET', sport: 'NFL', style: 'Power Run + Play-Action Explosive Pass', lean: 'Top-3 PPG & Rushing • Heavy 4th-down aggression', key: 'High team total floor; Gibbs/Montgomery red-zone TD volume.' },
