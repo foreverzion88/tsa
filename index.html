@@ -121,11 +121,8 @@
       <nav id="sportTabs" class="flex flex-nowrap md:flex-wrap items-center gap-1.5 w-full md:w-auto overflow-x-auto pb-1 md:pb-0" aria-label="Pages">
         <button data-sport="home" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
         <button data-sport="schedule" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
-        <button data-sport="nba" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
-        <button data-sport="wnba" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
-        <button data-sport="ncaab" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
-        <button data-sport="nfl" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
-        <button data-sport="cfb" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
+        <button data-sport="basketball" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
+        <button data-sport="football" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
         <button data-sport="soccer" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
         <button data-sport="bankroll" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
         <button data-sport="receipts" type="button" class="sport-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"></button>
@@ -183,6 +180,14 @@
           <i data-lucide="calendar-plus" class="h-3.5 w-3.5"></i>
           <span>Add Game</span>
         </button>
+      </div>
+    </div>
+
+    <!-- Sport Group League Bar (Basketball: NBA/WNBA/NCAAB | Football: NFL/CFB | Soccer: Leagues) -->
+    <div id="sportGroupBar" class="hidden border-t border-slate-800/80 bg-slate-900/75">
+      <div class="mx-auto max-w-[1600px] px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
+        <nav id="sportGroupTabs" class="flex flex-wrap items-center gap-1.5" aria-label="Sport Leagues"></nav>
+        <span id="sportGroupHint" class="text-[11px] text-slate-400"></span>
       </div>
     </div>
 
@@ -2221,11 +2226,8 @@
       const pages = [
         { id: 'home', label: 'TSA' },
         { id: 'schedule', label: 'Schedule & Scores' },
-        { id: 'nba', label: 'NBA' },
-        { id: 'wnba', label: 'WNBA' },
-        { id: 'ncaab', label: 'NCAAB' },
-        { id: 'nfl', label: 'NFL' },
-        { id: 'cfb', label: 'CFB' },
+        { id: 'basketball', label: 'Basketball' },
+        { id: 'football', label: 'Football' },
         { id: 'soccer', label: 'Soccer' },
         { id: 'bankroll', label: 'Bankroll & Education' },
         { id: 'receipts', label: 'Verified Receipts' },
@@ -2237,10 +2239,16 @@
         { id: 'admin', label: 'TSA Admin' }
       ];
       const adminUnlocked = typeof isTsaAdminUnlocked === 'function' ? isTsaAdminUnlocked() : false;
+      const isBball = ['nba', 'wnba', 'ncaab'].includes(state.activeSport);
+      const isFball = ['nfl', 'cfb'].includes(state.activeSport);
+      const isSoc = state.activeSport === 'soccer';
       document.querySelectorAll('.sport-tab').forEach((btn, idx) => {
         const p = pages[idx];
         if (!p) return;
-        const isActive = state.activeSport === p.id;
+        const isActive = (p.id === 'basketball' && isBball)
+          || (p.id === 'football' && isFball)
+          || (p.id === 'soccer' && isSoc)
+          || state.activeSport === p.id;
         btn.textContent = p.label;
         const hideAdmin = p.id === 'admin' && !adminUnlocked;
         const activeCls = p.id === 'admin' ? 'bg-amber-600 text-white shadow' : 'bg-cyan-600 text-white shadow';
@@ -2261,6 +2269,61 @@
       const isGameRead = !!state.activeGameReadId;
       const isSportPage = !isHome && !isSchedule && !isBankroll && !isReceipts && !isLineShopper && !isNews && !isInjuries && !isDna && !isGuide && !isAdminPage && !isGameRead;
 
+      const grpBar = document.getElementById('sportGroupBar');
+      const grpTabs = document.getElementById('sportGroupTabs');
+      const grpHint = document.getElementById('sportGroupHint');
+      if (grpBar && grpTabs) {
+        grpBar.classList.toggle('hidden', !isSportPage);
+        if (isSportPage) {
+          if (isBball) {
+            const bLeagues = [
+              { id: 'nba', label: 'NBA' },
+              { id: 'wnba', label: 'WNBA' },
+              { id: 'ncaab', label: 'College Basketball (NCAAB)' }
+            ];
+            grpTabs.innerHTML = bLeagues.map(l => `<button type="button" data-group-sport="${l.id}" class="group-league-tab rounded-lg px-3.5 py-1 text-xs font-bold transition ${state.activeSport === l.id ? 'bg-cyan-600 text-white shadow' : 'bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800'}">${l.label}</button>`).join('');
+            if (grpHint) grpHint.textContent = 'Basketball Leagues • Select NBA, WNBA, or College Basketball';
+          } else if (isFball) {
+            const fLeagues = [
+              { id: 'nfl', label: 'NFL' },
+              { id: 'cfb', label: 'College Football (CFB)' }
+            ];
+            grpTabs.innerHTML = fLeagues.map(l => `<button type="button" data-group-sport="${l.id}" class="group-league-tab rounded-lg px-3.5 py-1 text-xs font-bold transition ${state.activeSport === l.id ? 'bg-indigo-600 text-white shadow' : 'bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800'}">${l.label}</button>`).join('');
+            if (grpHint) grpHint.textContent = 'Football Leagues • Select NFL or College Football';
+          } else if (isSoc) {
+            const sLeagues = (typeof SOCCER_LEAGUES_META !== 'undefined' && Array.isArray(SOCCER_LEAGUES_META))
+              ? SOCCER_LEAGUES_META
+              : [
+                  { id: 'all', label: 'All Leagues' },
+                  { id: 'eng.1', label: 'EPL' },
+                  { id: 'esp.1', label: 'La Liga' },
+                  { id: 'uefa.champions', label: 'UCL' },
+                  { id: 'usa.1', label: 'MLS' },
+                  { id: 'mex.1', label: 'Liga MX' }
+                ];
+            const curSoc = state.soccerLeague || 'all';
+            grpTabs.innerHTML = sLeagues.map(l => `<button type="button" data-group-soc="${l.id}" class="group-league-tab rounded-lg px-3.5 py-1 text-xs font-bold transition ${curSoc === l.id ? 'bg-amber-500 text-slate-950 shadow' : 'bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800'}">${l.label}</button>`).join('');
+            if (grpHint) grpHint.textContent = 'Soccer Leagues • Switch EPL, La Liga, UCL, MLS, or Liga MX';
+          }
+          grpTabs.querySelectorAll('[data-group-sport]').forEach(b => {
+            b.addEventListener('click', () => {
+              const sp = b.getAttribute('data-group-sport');
+              state.activeGameReadId = null;
+              state.activeSport = sp;
+              if (['nba', 'wnba', 'ncaab'].includes(sp)) state.lastBasketballSport = sp;
+              if (['nfl', 'cfb'].includes(sp)) state.lastFootballSport = sp;
+              renderAll();
+            });
+          });
+          grpTabs.querySelectorAll('[data-group-soc]').forEach(b => {
+            b.addEventListener('click', () => {
+              state.activeGameReadId = null;
+              state.soccerLeague = b.getAttribute('data-group-soc') || 'all';
+              renderAll();
+            });
+          });
+        }
+      }
       document.getElementById('subTabsBar').classList.toggle('hidden', !isSportPage);
       document.getElementById('scheduleSubTabsBar').classList.toggle('hidden', !isSchedule || isGameRead);
       document.getElementById('homePageView').classList.toggle('hidden', !isHome || isGameRead);
@@ -2768,15 +2831,15 @@
       const soccerHome = pickHomePool('soccer', typeof SOCCER_SLATE_GAMES_2627 !== 'undefined' ? SOCCER_SLATE_GAMES_2627 : []);
 
       const bballPool = [
-        ...activeNbaHome.slice(0, 6).map(g => ({ label: 'NBA', key: 'nba', g, col: 'text-cyan-300' })),
-        ...wnbaHome.slice(0, 2).map(g => ({ label: 'WNBA', key: 'wnba', g, col: 'text-rose-300' }))
+        ...activeNbaHome.map(g => ({ label: 'NBA', key: 'nba', g, col: 'text-cyan-300' })),
+        ...wnbaHome.map(g => ({ label: 'WNBA', key: 'wnba', g, col: 'text-rose-300' }))
       ];
       const collegePool = [
-        ...ncaabHome.slice(0, 4).map(g => ({ label: 'NCAAB', key: 'ncaab', g, col: 'text-emerald-300' })),
-        ...cfbHome.slice(0, 4).map(g => ({ label: 'CFB', key: 'cfb', g, col: 'text-amber-300' }))
+        ...ncaabHome.map(g => ({ label: 'NCAAB', key: 'ncaab', g, col: 'text-emerald-300' })),
+        ...cfbHome.map(g => ({ label: 'CFB', key: 'cfb', g, col: 'text-amber-300' }))
       ];
-      const nflPool = nflHome.slice(0, 6).map(g => ({ label: 'NFL', key: 'nfl', g, col: 'text-indigo-300' }));
-      const soccerPool = soccerHome.slice(0, 6).map(g => ({ label: (g.league === 'esp.1' ? 'LA LIGA' : g.league === 'mex.1' ? 'LIGA MX' : g.league === 'uefa.champions' ? 'UCL' : g.league === 'usa.1' ? 'MLS' : 'EPL'), key: 'soccer', g, col: 'text-amber-300' }));
+      const nflPool = nflHome.map(g => ({ label: 'NFL', key: 'nfl', g, col: 'text-indigo-300' }));
+      const soccerPool = soccerHome.map(g => ({ label: (g.league === 'esp.1' ? 'LA LIGA' : g.league === 'mex.1' ? 'LIGA MX' : g.league === 'uefa.champions' ? 'UCL' : g.league === 'usa.1' ? 'MLS' : 'EPL'), key: 'soccer', g, col: 'text-amber-300' }));
 
       const bballSub = document.querySelector('#homeBballList')?.parentElement?.querySelector('p');
       if (bballSub) bballSub.textContent = isWnbaInSeason ? `Daily Matchups • ${formatShortDateLabel(selYmd)}` : `Daily Matchups (${formatShortDateLabel(selYmd)}) • WNBA Offseason`;
@@ -2830,7 +2893,7 @@
       if (liveSec && liveGrid) {
         liveSec.classList.toggle('hidden', livePool.length === 0);
         if (livePool.length) {
-          liveGrid.innerHTML = livePool.slice(0, 6).map(x => buildHomeMatchupCardHtml(x.label, x.key, x.g, x.col)).join('');
+          liveGrid.innerHTML = livePool.map(x => buildHomeMatchupCardHtml(x.label, x.key, x.g, x.col)).join('');
         }
       }
       const socEl = document.getElementById('homeSoccerList');
@@ -3750,6 +3813,120 @@
       if (typeof renderSlipBuilder === 'function') renderSlipBuilder();
     }
 
+    const tsaDeepReadCache = {};
+
+    function getDeepReadKey(g) {
+      const sp = String(state.activeSport || g?.sport || 'nba').toLowerCase();
+      return `${sp}__${g?.matchup || ''}__${g?.gameDate || state.selectedDate || ''}__${g?.dkSide || ''}`.toLowerCase();
+    }
+
+    function renderDeepBreakdownSlots(g) {
+      const key = getDeepReadKey(g);
+      const entry = tsaDeepReadCache[key];
+      const ovBox = document.getElementById('ovDeepBreakdownBody');
+      const notesBox = document.getElementById('notesDeepReadBody');
+
+      if (!entry || entry.loading) {
+        const loadingHtml = '<div class="text-xs text-slate-400 italic">Synthesizing full matchup breakdown from live TSA metrics...</div>';
+        if (ovBox) ovBox.innerHTML = loadingHtml;
+        if (notesBox) notesBox.innerHTML = loadingHtml;
+        return;
+      }
+      if (entry.error || !entry.data?.ok) {
+        const errHtml = `<div class="text-xs text-amber-300">${entry.error || entry.data?.error || 'Deep breakdown unavailable until backend deploys.'}</div>`;
+        if (ovBox) ovBox.innerHTML = errHtml;
+        if (notesBox) notesBox.innerHTML = errHtml;
+        return;
+      }
+      const d = entry.data;
+      if (ovBox) {
+        const paras = String(d.overviewSummary || '').split(/\n+/).filter(Boolean).map(p => `<p class="text-xs text-slate-200 leading-relaxed">${p}</p>`).join('');
+        ovBox.innerHTML = (paras || '<p class="text-xs text-slate-300">No overview narrative returned.</p>')
+          + (d.finalVerdict ? `<div class="mt-2.5 rounded-lg border border-emerald-500/35 bg-emerald-950/25 p-2.5 text-xs text-emerald-200"><strong>Bottom-Line Verdict:</strong> ${d.finalVerdict}</div>` : '');
+      }
+      if (notesBox) {
+        notesBox.innerHTML = `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+            <div class="rounded-lg border border-slate-800 bg-slate-900/80 p-3 space-y-1">
+              <div class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Tactical &amp; Efficiency Mismatch</div>
+              <p class="text-slate-200 leading-relaxed">${d.tacticalMismatch || '--'}</p>
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-slate-900/80 p-3 space-y-1">
+              <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Key Players &amp; Injury Impact</div>
+              <p class="text-slate-200 leading-relaxed">${d.keyPlayersAndInjuries || '--'}</p>
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-slate-900/80 p-3 space-y-1">
+              <div class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">Pace &amp; Total Read</div>
+              <p class="text-slate-200 leading-relaxed">${d.totalAndPaceRead || '--'}</p>
+            </div>
+            <div class="rounded-lg border border-emerald-500/35 bg-emerald-950/25 p-3 space-y-1">
+              <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">TSA Final Verdict</div>
+              <p class="text-emerald-100 leading-relaxed font-medium">${d.finalVerdict || '--'}</p>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    async function fetchTsaDeepBreakdown(g, force = false) {
+      if (!g) return;
+      const key = getDeepReadKey(g);
+      if (!force && tsaDeepReadCache[key]?.data?.ok) {
+        renderDeepBreakdownSlots(g);
+        return;
+      }
+      if (tsaDeepReadCache[key]?.loading) return;
+      tsaDeepReadCache[key] = { loading: true };
+      renderDeepBreakdownSlots(g);
+
+      try {
+        const parts = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase());
+        const awT = TEAM_ABBR_ALIASES[parts[0]] || parts[0] || 'AWAY';
+        const hmT = TEAM_ABBR_ALIASES[parts[1]] || parts[1] || 'HOME';
+        const awOv = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(awT) : {};
+        const hmOv = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(hmT) : {};
+        const traps = typeof evaluateTrapGameSignals === 'function' ? evaluateTrapGameSignals(g, state.activeSport) : [];
+        const base = typeof TSA_ODDS_BACKEND_URL === 'string' && TSA_ODDS_BACKEND_URL ? TSA_ODDS_BACKEND_URL.replace(/\/+$/, '') : '';
+        if (!base) throw new Error('Backend URL not configured.');
+
+        const res = await fetch(`${base}/api/game-read/ai`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            force,
+            sport: state.activeSport || g.sport || 'nba',
+            matchup: g.matchup,
+            gameDate: g.gameDate || state.selectedDate,
+            dkSide: g.dkSide,
+            dkTotal: g.dkTotal,
+            mlPick: g.mlPick,
+            mlProb: g.mlProb,
+            impliedMl: g.impliedMl,
+            projMargin: g.projMargin,
+            projTotal: g.projTotal,
+            altSpread: g.altSpread,
+            altSpreadProb: g.altSpreadProb,
+            altTotal: g.altTotal,
+            altTotalProb: g.altTotalProb,
+            mlVerdict: g.mlVerdict,
+            awayStats: { team: awT, record: awOv.record, nrtg: awOv.nrtg, ortg: awOv.ortg, drtg: awOv.drtg, l10: awOv.l10, leaders: awOv.leaders, ff: awOv.ff },
+            homeStats: { team: hmT, record: hmOv.record, nrtg: hmOv.nrtg, ortg: hmOv.ortg, drtg: hmOv.drtg, l10: hmOv.l10, leaders: hmOv.leaders, ff: hmOv.ff },
+            injuries: g.injuries || '',
+            trapSignals: traps.map(t => `${t.type}: ${t.text}`)
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          tsaDeepReadCache[key] = { loading: false, error: data.error || `HTTP ${res.status}`, data };
+        } else {
+          tsaDeepReadCache[key] = { loading: false, data };
+        }
+      } catch (e) {
+        tsaDeepReadCache[key] = { loading: false, error: e.message || 'Network error' };
+      }
+      renderDeepBreakdownSlots(g);
+    }
+
     function renderGameReadOverview(g) {
       const ovBox = document.getElementById('gameReadOverviewBody');
       if (!ovBox || !g) return;
@@ -4455,6 +4632,17 @@
             <a href="https://www.espn.com/nba/injuries" target="_blank" rel="noopener" class="rounded border border-slate-700 bg-slate-800/80 px-2 py-1 text-rose-300 hover:bg-slate-800 hover:underline">ESPN Injuries</a>
           `;
           return `
+            <!-- TSA Deep Matchup Synthesis (Overview) -->
+            <div id="ovDeepBreakdownBox" class="rounded-xl border border-emerald-500/35 bg-slate-950/80 p-4 space-y-2.5">
+              <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                <div>
+                  <span class="font-extrabold text-emerald-300 uppercase tracking-wider text-[11px]">TSA Deep Matchup Synthesis</span>
+                  <span class="ml-2 text-[10px] text-slate-400">Elaborated Overall Read</span>
+                </div>
+                <button type="button" onclick="fetchTsaDeepBreakdown(getActiveGames().find(x => x.id === state.activeGameReadId), true)" class="rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-1 text-[10px] font-bold text-emerald-300 hover:bg-emerald-600 hover:text-white transition">Refresh Synthesis</button>
+              </div>
+              <div id="ovDeepBreakdownBody" class="space-y-2"></div>
+            </div>
             <!-- Live Matchup News & Injury Feed Dock (#5) -->
             <div id="ovLiveNewsBox" class="rounded-xl border border-cyan-500/30 bg-slate-950/75 p-3.5 space-y-2 text-[11px]">
               <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
@@ -5399,6 +5587,13 @@
                   Key impact runs through <strong>${getCatImpactPlayers(favTeam, favTeam === awayT, favD, 'all')}</strong> for ${favTeam} versus <strong>${getCatImpactPlayers(dogTeam, dogTeam === awayT, dogD, 'all')}</strong> for ${dogTeam}, translating into a <strong>${g.mlVerdict}</strong> moneyline read, <strong>${g.altSpread} (${g.altSpreadProb}%)</strong> spread safety, and <strong>${g.altTotal} (${g.altTotalProb}%)</strong> total target.
                 </p>
               </div>
+              <div id="notesDeepReadBox" class="rounded-lg border border-cyan-500/35 bg-slate-950/85 p-3.5 space-y-2.5 mt-2">
+                <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
+                  <span class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">TSA Deep Game Read Breakdown</span>
+                  <button type="button" onclick="fetchTsaDeepBreakdown(getActiveGames().find(x => x.id === state.activeGameReadId), true)" class="rounded border border-cyan-500/40 bg-cyan-950/40 px-2 py-0.5 text-[10px] font-bold text-cyan-300 hover:bg-cyan-600 hover:text-white transition">Refresh Read</button>
+                </div>
+                <div id="notesDeepReadBody"></div>
+              </div>
             `;
           })()}
         </div>
@@ -5414,6 +5609,7 @@
       renderGameReadSubTabs();
       renderGameReadOverview(g);
       renderGameReadNotes(g);
+      fetchTsaDeepBreakdown(g);
 
       const isPass = (g.mlVerdict || '').includes('PASS');
       const isBlowout = g.projMargin >= 12;
@@ -10522,6 +10718,8 @@
       renderAdminDashboard();
     }
 
+    let tsaActiveRobotId = null;
+
     function renderAdminDashboard() {
       const body = document.getElementById('adminDashboardBody');
       if (!body || !isTsaAdminUnlocked()) return;
@@ -10592,8 +10790,49 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
+        ${tsaActiveRobotId ? `
+          <div class="rounded-2xl border border-cyan-500/40 bg-slate-900/90 p-4 flex flex-wrap items-center justify-between gap-3">
+            <button type="button" data-robot-back="1" class="rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-2 text-sm font-extrabold text-white transition">&larr; Back to TSA Robotics Hub</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-robot-open="qa" class="rounded-lg px-3 py-1.5 text-xs font-bold transition ${tsaActiveRobotId === 'qa' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">#8 QA Audit</button>
+              <button type="button" data-robot-open="repeat" class="rounded-lg px-3 py-1.5 text-xs font-bold transition ${tsaActiveRobotId === 'repeat' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">#16 Repeat Spots</button>
+              <button type="button" data-robot-open="youtube" class="rounded-lg px-3 py-1.5 text-xs font-bold transition ${tsaActiveRobotId === 'youtube' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">#7 YouTube AI</button>
+              <button type="button" data-robot-open="learning" class="rounded-lg px-3 py-1.5 text-xs font-bold transition ${tsaActiveRobotId === 'learning' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">#11 Specialists</button>
+              <button type="button" data-robot-open="calibration" class="rounded-lg px-3 py-1.5 text-xs font-bold transition ${tsaActiveRobotId === 'calibration' ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">#18 Calibration &amp; Feeds</button>
+            </div>
+          </div>
+        ` : `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div data-robot-open="youtube" class="cursor-pointer rounded-2xl border border-rose-500/40 bg-panel hover:border-rose-400 hover:bg-slate-900 p-5 space-y-2 transition">
+              <div class="flex items-center justify-between"><span class="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-bold text-rose-300">Bot #7 &bull; Gemini AI</span><span class="text-xs font-bold text-cyan-400">Open Workspace &rarr;</span></div>
+              <h3 class="text-base font-extrabold text-white">YouTube Channel Picks &amp; Consensus</h3>
+              <p class="text-xs text-slate-400">Search any channel, capper, or topic and extract Team Picks with Gemini AI + TSA cross-check.</p>
+            </div>
+            <div data-robot-open="qa" class="cursor-pointer rounded-2xl border border-emerald-500/40 bg-panel hover:border-emerald-400 hover:bg-slate-900 p-5 space-y-2 transition">
+              <div class="flex items-center justify-between"><span class="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">Bot #8</span><span class="text-xs font-bold text-cyan-400">Open Workspace &rarr;</span></div>
+              <h3 class="text-base font-extrabold text-white">QA &amp; Data Audit Bot</h3>
+              <p class="text-xs text-slate-400">Scan all 6 sports for missing lines, FINAL leaks, OUT player leaks &amp; 5h Render server audit.</p>
+            </div>
+            <div data-robot-open="repeat" class="cursor-pointer rounded-2xl border border-amber-500/40 bg-panel hover:border-amber-400 hover:bg-slate-900 p-5 space-y-2 transition">
+              <div class="flex items-center justify-between"><span class="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">Bot #16</span><span class="text-xs font-bold text-cyan-400">Open Workspace &rarr;</span></div>
+              <h3 class="text-base font-extrabold text-white">Repeat-Spot Finder</h3>
+              <p class="text-xs text-slate-400">Match active 80%+ True Probability &amp; low-CV% spots against your Verified Receipts DNA.</p>
+            </div>
+            <div data-robot-open="learning" class="cursor-pointer rounded-2xl border border-indigo-500/40 bg-panel hover:border-indigo-400 hover:bg-slate-900 p-5 space-y-2 transition">
+              <div class="flex items-center justify-between"><span class="rounded-full bg-indigo-500/20 px-2.5 py-0.5 text-[11px] font-bold text-indigo-300">Bot #11</span><span class="text-xs font-bold text-cyan-400">Open Workspace &rarr;</span></div>
+              <h3 class="text-base font-extrabold text-white">Learning Specialists &amp; Context</h3>
+              <p class="text-xs text-slate-400">Pin minutes limits, injury usage shifts, rest/travel fatigue &amp; blowout risk notes.</p>
+            </div>
+            <div data-robot-open="calibration" class="cursor-pointer rounded-2xl border border-cyan-500/40 bg-panel hover:border-cyan-400 hover:bg-slate-900 p-5 space-y-2 transition">
+              <div class="flex items-center justify-between"><span class="rounded-full bg-cyan-500/20 px-2.5 py-0.5 text-[11px] font-bold text-cyan-300">Bot #18</span><span class="text-xs font-bold text-cyan-400">Open Workspace &rarr;</span></div>
+              <h3 class="text-base font-extrabold text-white">Nightly Calibration &amp; Capper Feeds</h3>
+              <p class="text-xs text-slate-400">Grade settled FINAL slates, review Projected vs. Actual hit rates, and inspect external feeds.</p>
+            </div>
+          </div>
+        `}
+
+        <div class="${tsaActiveRobotId === 'qa' || tsaActiveRobotId === 'repeat' ? 'space-y-4' : 'hidden'}">
+          <div class="${tsaActiveRobotId === 'qa' ? 'rounded-2xl border border-slate-700 bg-panel p-6 space-y-4 text-sm' : 'hidden'}">
             <div class="flex items-center justify-between gap-2">
               <div>
                 <h3 class="text-sm font-extrabold text-white">TSA Robotics &bull; QA &amp; Data Audit Bot (#8)</h3>
@@ -10631,10 +10870,10 @@
             ` : ''}
           </div>
 
-          <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
+          <div class="${tsaActiveRobotId === 'repeat' ? 'rounded-2xl border border-slate-700 bg-panel p-6 space-y-4 text-sm' : 'hidden'}">
             <div class="flex items-center justify-between gap-2">
               <div>
-                <h3 class="text-sm font-extrabold text-white">TSA Robotics &bull; Repeat-Spot Finder (#16)</h3>
+                <h3 class="text-lg font-extrabold text-white">TSA Robotics &bull; Repeat-Spot Finder (#16)</h3>
                 <p class="text-[11px] text-slate-400">Matches active 80%+ True Probability &amp; low-CV% spots against your winning receipt profile.</p>
               </div>
               <button id="adminRunRepeatBtn" type="button" class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-500 transition">Scan Repeat Spots</button>
@@ -10664,10 +10903,10 @@
         </div>
 
         <!-- #7 YouTube Channel Picks & Consensus Bot -->
-        <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
+        <div class="${tsaActiveRobotId === 'youtube' ? 'rounded-2xl border border-slate-700 bg-panel p-6 space-y-4 text-sm' : 'hidden'}">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm font-extrabold text-white">TSA Robotics &bull; YouTube Channel Picks &amp; Consensus Bot (#7)</h3>
+              <h3 class="text-lg font-extrabold text-white">TSA Robotics &bull; YouTube Channel Picks &amp; Consensus Bot (#7)</h3>
               <p class="text-[11px] text-slate-400">100% independent channel picks &amp; unanimous consensus, with a separate column cross-checked against TSA Game Read.</p>
             </div>
             <button id="adminRunYtBtn" type="button" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500 transition">Scan YouTube Channels</button>
@@ -10731,12 +10970,12 @@
           ` : ''}
         </div>
 
-      <div id="adminCalibrationAndFeedsSlot" class="space-y-4"></div>
+      <div id="adminCalibrationAndFeedsSlot" class="${tsaActiveRobotId === 'calibration' ? 'space-y-4' : 'hidden'}"></div>
         <!-- #11 Learning TSA Robotics (Team, Player & Sport Specialists + Situational Context) -->
-        <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
+        <div class="${tsaActiveRobotId === 'learning' ? 'rounded-2xl border border-slate-700 bg-panel p-6 space-y-4 text-sm' : 'hidden'}">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm font-extrabold text-white">TSA Robotics &bull; Learning Specialists &amp; Situational Context (#11)</h3>
+              <h3 class="text-lg font-extrabold text-white">TSA Robotics &bull; Learning Specialists &amp; Situational Context (#11)</h3>
               <p class="text-[11px] text-slate-400">Tracks minutes limits, injury usage shifts, rest/travel fatigue, blowout risks &amp; settled-slate feedback raw stats miss.</p>
             </div>
             <button id="adminRunLearningBtn" type="button" class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500 transition">Run Specialist Scan</button>
@@ -10795,6 +11034,18 @@
         </div>
       `;
 
+      body.querySelectorAll('[data-robot-open]').forEach(el => {
+        el.addEventListener('click', () => {
+          tsaActiveRobotId = el.getAttribute('data-robot-open');
+          renderAdminDashboard();
+        });
+      });
+      body.querySelectorAll('[data-robot-back]').forEach(el => {
+        el.addEventListener('click', () => {
+          tsaActiveRobotId = null;
+          renderAdminDashboard();
+        });
+      });
       if (typeof renderAdminCalibrationAndFeeds === 'function') renderAdminCalibrationAndFeeds();
       document.getElementById('adminPingBackendBtn')?.addEventListener('click', fetchAdminBackendStatus);
       document.getElementById('adminClearCacheBtn')?.addEventListener('click', clearAdminBackendCache);
@@ -11003,7 +11254,14 @@
       document.querySelectorAll('.sport-tab').forEach(btn => {
         btn.addEventListener('click', () => {
           state.activeGameReadId = null;
-          state.activeSport = btn.dataset.sport;
+          const sp = btn.dataset.sport;
+          if (sp === 'basketball') {
+            state.activeSport = state.lastBasketballSport || 'nba';
+          } else if (sp === 'football') {
+            state.activeSport = state.lastFootballSport || 'nfl';
+          } else {
+            state.activeSport = sp;
+          }
           renderAll();
         });
       });
@@ -11090,14 +11348,31 @@
         cardBox.addEventListener('click', (e) => {
           const itemBtn = e.target.closest('.home-item-btn');
           if (itemBtn) {
-            state.activeSport = itemBtn.dataset.homeSport || 'nba';
+            if (e.target.closest('.ml-slip-btn')) return;
+            const targetSp = itemBtn.dataset.homeSport || 'nba';
+            state.activeSport = targetSp;
             state.activeTab = itemBtn.dataset.homeTab || tabName;
-            renderAll();
             if (itemBtn.dataset.homeGid) {
+              const gid = itemBtn.dataset.homeGid;
+              const curPool = typeof getActiveGames === 'function' ? getActiveGames() : [];
+              if (!curPool.some(x => x.id === gid)) {
+                const syncedPool = (state.homeTodayBySport && Array.isArray(state.homeTodayBySport[targetSp])) ? state.homeTodayBySport[targetSp] : [];
+                const foundSynced = syncedPool.find(x => x.id === gid);
+                if (foundSynced) {
+                  if (targetSp === 'nba') state.nbaGames.unshift(foundSynced);
+                  else if (targetSp === 'nfl' && typeof NFL_SLATE_GAMES_2627 !== 'undefined') NFL_SLATE_GAMES_2627.unshift(foundSynced);
+                  else if (targetSp === 'cfb' && typeof CFB_SLATE_GAMES_2627 !== 'undefined') CFB_SLATE_GAMES_2627.unshift(foundSynced);
+                  else if (targetSp === 'soccer' && typeof SOCCER_SLATE_GAMES_2627 !== 'undefined') SOCCER_SLATE_GAMES_2627.unshift(foundSynced);
+                  else if (targetSp === 'ncaab' && typeof NCAAB_SLATE_GAMES_2627 !== 'undefined') NCAAB_SLATE_GAMES_2627.unshift(foundSynced);
+                  else if (targetSp === 'wnba' && typeof WNBA_SLATE_GAMES_2627 !== 'undefined') WNBA_SLATE_GAMES_2627.unshift(foundSynced);
+                }
+              }
+              renderAll();
               state.gameReadMainTab = 'overview';
               state.gameReadSubTab = 'all';
-              openGameReadModal(itemBtn.dataset.homeGid);
+              openGameReadModal(gid);
             } else if (itemBtn.dataset.homePid) {
+              renderAll();
               openPropReadModal(itemBtn.dataset.homePid);
             }
             return;
@@ -11561,9 +11836,11 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       });
 
       document.getElementById('scheduleCardsGrid')?.addEventListener('click', (e) => {
+        if (e.target.closest('.ml-slip-btn')) return;
         const card = e.target.closest('.sched-matchup-card');
         if (!card) return;
-        const sp = card.dataset.schedSport || 'nba';
+        const rawSp = card.dataset.schedSport || 'nba';
+        const sp = (rawSp && rawSp !== 'all') ? rawSp : 'nba';
         const gid = card.dataset.schedGid;
         const awayT = card.dataset.schedAway || 'AWAY';
         const homeT = card.dataset.schedHome || 'HOME';
