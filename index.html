@@ -31,6 +31,12 @@
     ::-webkit-scrollbar-track { background: #0b0f19; }
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
     .tabular-nums { font-variant-numeric: tabular-nums; }
+    /* #27: StatMuse-Style UI/UX Redesign Polish */
+    .tsa-stat-card { background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(11, 15, 25, 0.96)); border: 1px solid rgba(51, 65, 85, 0.65); box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.65); transition: border-color 0.2s ease, transform 0.15s ease; }
+    .tsa-stat-card:hover { border-color: rgba(6, 182, 212, 0.45); }
+    .tsa-pill-kpi { background: rgba(2, 6, 23, 0.72); border: 1px solid rgba(51, 65, 85, 0.7); border-radius: 0.75rem; padding: 0.6rem 0.75rem; }
+    .tsa-hero-gradient { background: radial-gradient(circle at top right, rgba(6, 182, 212, 0.14), transparent 55%), radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.12), transparent 55%), #0f172a; }
+    .market-col { box-shadow: 0 10px 30px -15px rgba(0, 0, 0, 0.7); }
     input[type="range"] { accent-color: #10b981; }
     @media (max-width: 640px) {
       .table-scroll-touch, table { -webkit-overflow-scrolling: touch; }
@@ -234,6 +240,7 @@
     <!-- PAGE 1: MAIN PAGE (Daily Slate Overview Across Sports) -->
     <section id="homePageView" class="space-y-5">
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="homeKpiStrip"></div>
+      <div id="tsaLabMount"></div>
       <div id="homeLiveGamesSection" class="hidden rounded-xl border border-rose-500/45 bg-rose-950/15 p-4 space-y-3">
         <div class="flex items-center justify-between border-b border-rose-500/25 pb-2">
           <div class="flex items-center gap-2">
@@ -805,17 +812,21 @@
       return x >= 0 ? 1 - p : p;
     }
 
-    function solvePropAtThreshold(mean, sd, thresholdPct) {
+    function solvePropAtThreshold(mean, sd, thresholdPct, catKey = '') {
       const safeSd = Math.max(sd, 0.25);
       const thresh = thresholdPct / 100;
 
+      const _useDiscrete = typeof window.TSA_SHARP_MATH !== 'undefined' && window.TSA_SHARP_MATH.DISCRETE_CATS.has(String(catKey || '').toUpperCase());
+      const _overProbFn = (cand) => _useDiscrete
+        ? window.TSA_SHARP_MATH.discreteOverProb(cand, mean, safeSd, true)
+        : (1 - normCdf((cand - mean) / safeSd));
       let overLine = 0.5;
-      let overProb = 1 - normCdf((overLine - mean) / safeSd);
+      let overProb = _overProbFn(overLine);
       let overZ = (overLine - mean) / safeSd;
       for (let k = 0; k <= 140; k++) {
         const cand = k + 0.5;
         const z = (cand - mean) / safeSd;
-        const p = 1 - normCdf(z);
+        const p = _overProbFn(cand);
         if (p >= thresh) {
           overLine = cand;
           overProb = p;
@@ -2157,7 +2168,7 @@
 
     function scorePropCategory(p, c, winnerTeams, leaderSet) {
       const thresh = getPropThreshold(p.id, c.cat);
-      const solved = solvePropAtThreshold(c.mean, c.sd, thresh);
+      const solved = solvePropAtThreshold(c.mean, c.sd, thresh, c.cat);
       const logs = c.logs || [];
       const n = logs.length || 1;
       // 1. Streak (L5-L8 consecutive hits)
@@ -2992,7 +3003,7 @@
         (g.projTotal ? ` | Proj Total ${Number(g.projTotal).toFixed(1)}` : '');
 
       const thresh = getPropThreshold(p.id, c.cat);
-      const solved = solvePropAtThreshold(c.mean, c.sd, thresh);
+      const solved = solvePropAtThreshold(c.mean, c.sd, thresh, c.cat);
       const logs = c.logs || [];
       const hits = logs.filter(v => v > solved.overLine).length;
       const hitPct = logs.length ? Math.round((hits / logs.length) * 100) : Math.round(solved.overProb);
@@ -3052,7 +3063,7 @@
         listEl.innerHTML = teamPlayers.map((p, idx) => {
           const allCatsHtml = p.cats.map(c => {
             const thresh = getPropThreshold(p.id, c.cat);
-            const solved = solvePropAtThreshold(c.mean, c.sd, thresh);
+            const solved = solvePropAtThreshold(c.mean, c.sd, thresh, c.cat);
             const key = `${p.id}_${c.cat}`;
             const logs = c.logs || [];
             const sortedAsc = [...logs].sort((a, b) => a - b);
@@ -3198,7 +3209,7 @@
 
       const catBlocks = p.cats.map(c => {
         const thresh = getPropThreshold(p.id, c.cat);
-        const solved = solvePropAtThreshold(c.mean, c.sd, thresh);
+        const solved = solvePropAtThreshold(c.mean, c.sd, thresh, c.cat);
         const logs = Array.isArray(c.logs) && c.logs.length ? c.logs : null;
 
         let medianVal = c.median != null ? c.median : +(c.mean * 0.98).toFixed(1);
@@ -3821,6 +3832,76 @@
       const pts = s.split('@').map(x => getDisplayTeamName(x.trim(), sportKey));
       return `${pts[0]} @ ${pts[1]}`;
     }
+    window.getTsaFullTeamName = getDisplayTeamName;
+    window.formatTsaMatchupFull = formatMatchupFull;
+    window.getTsaLeagueTeams = function (sportKey) {
+      const sp = String(sportKey || 'nba').toLowerCase();
+      if (sp === 'nba') {
+        const merged = {};
+        if (typeof TEAM_OVERVIEW_DB_2627 !== 'undefined') {
+          Object.entries(TEAM_OVERVIEW_DB_2627).forEach(([k, v]) => {
+            merged[k] = { ...v, code: k, sport: 'NBA', lrk: v.leagueRk || v.lrk, rec: v.record || v.rec, pts: v.leaders?.pts, reb: v.leaders?.reb, ast: v.leaders?.ast, tpm: v.leaders?.tpm };
+          });
+        }
+        if (typeof ALL30_META_2627 !== 'undefined') {
+          Object.entries(ALL30_META_2627).forEach(([k, v]) => {
+            if (!merged[k]) merged[k] = { ...v, code: k, sport: 'NBA' };
+          });
+        }
+        return merged;
+      }
+      if (sp === 'nfl' && typeof NFL_32_META_2627 !== 'undefined') {
+        const out = {};
+        Object.entries(NFL_32_META_2627).forEach(([k, v]) => { out[k] = { ...v, code: k, sport: 'NFL' }; });
+        return out;
+      }
+      if (sp === 'wnba' && typeof WNBA_12_META_2627 !== 'undefined') {
+        const out = {};
+        Object.entries(WNBA_12_META_2627).forEach(([k, v]) => { out[k] = { ...v, code: k, sport: 'WNBA' }; });
+        return out;
+      }
+      if (sp === 'ncaab' && typeof NCAAB_30_META_2627 !== 'undefined') {
+        const out = {};
+        Object.entries(NCAAB_30_META_2627).forEach(([k, v]) => { out[k] = { ...v, code: k, sport: 'NCAAB', name: String(v.name || k).split(' (')[0] }; });
+        return out;
+      }
+      if (sp === 'cfb' && typeof CFB_30_META_2627 !== 'undefined') {
+        const out = {};
+        Object.entries(CFB_30_META_2627).forEach(([k, v]) => { out[k] = { ...v, code: k, sport: 'CFB', name: String(v.name || k).split(' (')[0] }; });
+        return out;
+      }
+      if (sp === 'soccer' && typeof SOCCER_META_2627 !== 'undefined') {
+        const out = {};
+        Object.entries(SOCCER_META_2627).forEach(([k, v]) => { out[k] = { ...v, code: k, sport: 'SOCCER' }; });
+        return out;
+      }
+      return {};
+    };
+    window.getTsaPlayingTodayMap = function (sportKey) {
+      const sp = String(sportKey || 'nba').toLowerCase();
+      const map = {};
+      try {
+        const prev = state.activeSport;
+        state.activeSport = sp;
+        const games = typeof getActiveGames === 'function' ? getActiveGames() : [];
+        state.activeSport = prev;
+        (games || []).forEach(g => {
+          const pts = String(g.matchup || '').split('@').map(x => x.trim().toUpperCase());
+          pts.forEach(raw => {
+            if (!raw) return;
+            const norm = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[raw]) ? TEAM_ABBR_ALIASES[raw] : raw;
+            map[raw] = g;
+            map[norm] = g;
+          });
+        });
+      } catch (_) {}
+      return map;
+    };
+    window.openTsaMatchupFromDna = function (sportKey, gameId) {
+      state.activeSport = String(sportKey || 'nba').toLowerCase();
+      if (typeof openGameRead === 'function') openGameRead(gameId);
+      else renderAll();
+    };
     function computeSpreadImpliedSplit(dkSideStr, awayT, homeT, fallbackTrue, favT) {
       const s = String(dkSideStr || '').trim();
       const m = s.match(/^([A-Z0-9]{2,5})\s+([+-]?\d+(?:\.\d+)?)/i);
@@ -5981,6 +6062,21 @@
             <div><strong class="text-white">- [ADDED] Over/Under Ladder (H2H History):</strong> <span class="text-slate-200">${h2hLogs}</span></div>
             <div><strong class="text-white">- Engine 4 Radar Sync (Execution Targets):</strong> <span class="text-slate-200">${execTargets}</span></div>
             <div><strong class="text-amber-300">- [ADDED] Engine 3 &rarr; Engine 4 Blowout / Depth Fatigue Handoff:</strong> <span class="text-amber-200 font-semibold">${depthScript}</span></div>
+            ${(() => {
+              if (typeof window.TSA_SHARP_MATH === 'undefined') return '';
+              const mc = window.TSA_SHARP_MATH.monteCarloSim(g.fav === homeTeam ? g.projMargin : -g.projMargin, g.projTotal, 10000);
+              const tf = window.TSA_SHARP_MATH.tempoFreeMatchup(115.2, 110.5, parseFloat(_paceA) || 99.0, 116.4, 109.8, parseFloat(_paceH) || 99.5);
+              const nv = window.TSA_SHARP_MATH.noVigEv(homeProb, -110, -110);
+              const kelly = window.TSA_SHARP_MATH.fractionalKelly(homeProb, -110, 0.25);
+              const trap = window.TSA_ENGINE_INTELLIGENCE ? window.TSA_ENGINE_INTELLIGENCE.detectTrapGame(g) : { isTrap: false, label: 'Clean' };
+              return `
+                <div class="mt-2 rounded-lg border border-indigo-500/35 bg-indigo-950/25 p-3 space-y-1 text-xs">
+                  <div class="font-bold uppercase tracking-wider text-indigo-300">Sharp Math &amp; Bot Intelligence Sync (10k Monte Carlo • Tempo-Free • Kelly)</div>
+                  <div class="text-slate-200"><strong>10k Monte Carlo:</strong> ${getDisplayTeamName(awayTeam)} ${mc.awayWinPct}% vs ${getDisplayTeamName(homeTeam)} ${mc.homeWinPct}% | <strong>Tempo-Free Pace:</strong> ${tf.expPace} poss (Proj Total ${tf.projTotal})</div>
+                  <div class="text-slate-200"><strong>No-Vig +EV% &amp; Kelly:</strong> ${nv.evPct >= 0 ? '+' : ''}${nv.evPct}% EV | Quarter-Kelly: <span class="text-emerald-300 font-bold">${kelly.quarterUnits}</span> | <strong>Trap Check:</strong> <span class="${trap.isTrap ? 'text-amber-300 font-bold' : 'text-emerald-300'}">${trap.label}</span></div>
+                </div>
+              `;
+            })()}
           </div>
         </div>
       ` : '';
@@ -6901,7 +6997,7 @@
           p.cats.forEach(c => {
             if (tCat !== 'ALL' && c.cat !== tCat) return;
             const thresh = getPropThreshold(p.id, c.cat);
-            const solved = solvePropAtThreshold(c.mean, c.sd, thresh);
+            const solved = solvePropAtThreshold(c.mean, c.sd, thresh, c.cat);
             rows.push(buildTrackerRow(p.name, pTeam, c.cat, c.mean.toFixed(1), c.logs, solved.overLine, solved.overProb, h2hText, tierObj));
           });
         });
@@ -6935,7 +7031,7 @@
           p.cats.forEach(c => {
             if (tCat !== 'ALL' && c.cat !== tCat) return;
             const thresh = getPropThreshold(p.id, c.cat);
-            const solved = solvePropAtThreshold(c.mean, c.sd, thresh);
+            const solved = solvePropAtThreshold(c.mean, c.sd, thresh, c.cat);
             rows.push(buildTrackerRow(p.name, team, c.cat, c.mean.toFixed(1), c.logs, solved.overLine, solved.overProb, _teamH2hTxt, tierObj));
           });
         });
@@ -7135,7 +7231,7 @@
           const impactBar = impact ? `<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-300 bg-slate-950/60 border border-slate-800/80 rounded px-2 py-1"><span><strong>+/-:</strong> <span class="${impact.pmNum >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${impact.plusMinus}</span></span> &bull; <span><strong>On/Off:</strong> ${impact.onOff}</span> &bull; <span><strong>USG:</strong> ${impact.usg}</span> &bull; <span><strong>TS%:</strong> ${impact.ts}</span>${comboInfo?.bestCombo ? ` &bull; <span class="text-cyan-300 font-bold">Best Combo: ${comboInfo.bestCombo.comboName} (${comboInfo.bestCombo.avgProb}%)</span>` : ''}</div>` : '';
           const catRows = p.cats.map(c => {
             const thresh = getPropThreshold(p.id, c.cat);
-            const solved = solvePropAtThreshold(c.mean, c.sd, thresh);
+            const solved = solvePropAtThreshold(c.mean, c.sd, thresh, c.cat);
             const key = `${p.id}_${c.cat}`;
             const logs = c.logs || [];
             const hits = logs.filter(v => v > solved.overLine).length;
@@ -7180,6 +7276,13 @@
                       <div class="text-slate-300"><span class="font-semibold text-cyan-300">Mismatch:</span> ${me.mismatch}</div>
                       <div class="text-slate-300"><span class="font-semibold text-emerald-300">Edge:</span> ${me.edge}</div>
                       ${(() => { const reg = computePropRegression(p, c, gameByMatchup[p.matchup]); return `<div class="text-slate-300"><span class="font-semibold text-amber-300">Regression:</span> <span class="rounded border px-1 py-0 text-[8px] font-bold ${reg.badgeCls}">${reg.verdict}</span> ${reg.summary}</div>`; })()}
+                      ${(() => {
+                        if (typeof window.TSA_SHARP_MATH === 'undefined') return '';
+                        const nvP = window.TSA_SHARP_MATH.noVigEv(solved.overProb, -110, -110);
+                        const klP = window.TSA_SHARP_MATH.fractionalKelly(solved.overProb, -110, 0.25);
+                        const mmBoost = (typeof window.TSA_MEMORY_MUSCLE !== 'undefined') ? window.TSA_MEMORY_MUSCLE.getBoost(c.cat) : 0;
+                        return `<div class="text-slate-400 text-[9.5px] tabular-nums"><span class="text-indigo-300 font-semibold">Sharp:</span> ${nvP.evPct >= 0 ? '+' : ''}${nvP.evPct}% No-Vig EV &bull; 0.25x Kelly <span class="text-emerald-300 font-bold">${klP.quarterUnits}</span>${mmBoost ? ` &bull; <span class="text-amber-300 font-bold">Memory Muscle ${mmBoost > 0 ? '+' : ''}${mmBoost}%</span>` : ''}</div>`;
+                      })()}
                     </div>
                   `;
                 })()}
@@ -7358,7 +7461,7 @@
         const isBlowout = p.riskStatus !== 'NO BLOWOUT RISK';
         p.cats.forEach(c => {
           const thresh = getPropThreshold(p.id, c.cat);
-          const solved = solvePropAtThreshold(c.mean, c.sd, thresh);
+          const solved = solvePropAtThreshold(c.mean, c.sd, thresh, c.cat);
           const pt = { x: c.cv, y: solved.overProb, label: `${p.name} O${solved.overLine} ${c.cat}` };
           if (isBlowout) cautionPts.push(pt);
           else if (c.cv < 22) elitePts.push(pt);
@@ -7464,7 +7567,7 @@
           lines.push(`${counter++}. ${p.name} (${p.matchup}) | ${p.riskStatus}`);
           p.cats.forEach(c => {
             const thresh = getPropThreshold(p.id, c.cat);
-            const solved = solvePropAtThreshold(c.mean, c.sd, thresh);
+            const solved = solvePropAtThreshold(c.mean, c.sd, thresh, c.cat);
             let row = `   - ${c.cat}: Over ${solved.overLine} ${c.cat} (${solved.overProb.toFixed(2)}% | CV ${c.cv.toFixed(1)}%)`;
             if (!state.oversOnly) row += ` | Under ${solved.underLine} ${c.cat} (${solved.underProb.toFixed(2)}%)`;
             lines.push(row);
@@ -10467,6 +10570,7 @@
       if (typeof renderInjuryIntelPage === "function" && state.activeSport === 'injuries') renderInjuryIntelPage();
       if (typeof renderTeamDnaPage === "function" && state.activeSport === 'dna') renderTeamDnaPage();
       if (typeof renderHowToUsePage === "function" && state.activeSport === 'guide') renderHowToUsePage();
+      if (typeof renderTsaLabWidget === "function" && state.activeSport === 'home') renderTsaLabWidget();
       const setPlatBtn = (id, on) => {
         const b = document.getElementById(id);
         if (!b) return;
