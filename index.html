@@ -3761,13 +3761,65 @@
       CEL: 'Celtic', SHK: 'Shakhtar Donetsk', SAL: 'RB Salzburg', MIA: 'Inter Miami',
       LAFC: 'LAFC', LAG: 'LA Galaxy', CLB: 'Columbus Crew'
     };
+    const NBA_FULL_NAMES = {
+      ATL: 'Atlanta Hawks', BOS: 'Boston Celtics', BKN: 'Brooklyn Nets', BRK: 'Brooklyn Nets',
+      CHA: 'Charlotte Hornets', CHO: 'Charlotte Hornets', CHI: 'Chicago Bulls', CLE: 'Cleveland Cavaliers',
+      DAL: 'Dallas Mavericks', DEN: 'Denver Nuggets', DET: 'Detroit Pistons', GSW: 'Golden State Warriors',
+      GS: 'Golden State Warriors', HOU: 'Houston Rockets', IND: 'Indiana Pacers', LAC: 'LA Clippers',
+      LAL: 'Los Angeles Lakers', MEM: 'Memphis Grizzlies', MIA: 'Miami Heat', MIL: 'Milwaukee Bucks',
+      MIN: 'Minnesota Timberwolves', NOP: 'New Orleans Pelicans', NO: 'New Orleans Pelicans',
+      NYK: 'New York Knicks', NY: 'New York Knicks', OKC: 'Oklahoma City Thunder', ORL: 'Orlando Magic',
+      PHI: 'Philadelphia 76ers', PHX: 'Phoenix Suns', PHO: 'Phoenix Suns', POR: 'Portland Trail Blazers',
+      SAC: 'Sacramento Kings', SAS: 'San Antonio Spurs', SA: 'San Antonio Spurs',
+      TOR: 'Toronto Raptors', UTA: 'Utah Jazz', UTAH: 'Utah Jazz', WAS: 'Washington Wizards', WSH: 'Washington Wizards'
+    };
+    const NFL_FULL_NAMES = {
+      ARI: 'Arizona Cardinals', ATL: 'Atlanta Falcons', BAL: 'Baltimore Ravens', BUF: 'Buffalo Bills',
+      CAR: 'Carolina Panthers', CHI: 'Chicago Bears', CIN: 'Cincinnati Bengals', CLE: 'Cleveland Browns',
+      DAL: 'Dallas Cowboys', DEN: 'Denver Broncos', DET: 'Detroit Lions', GB: 'Green Bay Packers',
+      GBP: 'Green Bay Packers', HOU: 'Houston Texans', IND: 'Indianapolis Colts', JAX: 'Jacksonville Jaguars',
+      JAC: 'Jacksonville Jaguars', KC: 'Kansas City Chiefs', KCC: 'Kansas City Chiefs', LV: 'Las Vegas Raiders',
+      LVR: 'Las Vegas Raiders', LAC: 'Los Angeles Chargers', LAR: 'Los Angeles Rams', LA: 'Los Angeles Rams',
+      MIA: 'Miami Dolphins', MIN: 'Minnesota Vikings', NE: 'New England Patriots', NEP: 'New England Patriots',
+      NO: 'New Orleans Saints', NOS: 'New Orleans Saints', NYG: 'New York Giants', NYJ: 'New York Jets',
+      PHI: 'Philadelphia Eagles', PIT: 'Pittsburgh Steelers', SF: 'San Francisco 49ers', SFO: 'San Francisco 49ers',
+      SEA: 'Seattle Seahawks', TB: 'Tampa Bay Buccaneers', TBB: 'Tampa Bay Buccaneers',
+      TEN: 'Tennessee Titans', WAS: 'Washington Commanders', WSH: 'Washington Commanders'
+    };
+    const WNBA_FULL_NAMES = {
+      ATL: 'Atlanta Dream', CHI: 'Chicago Sky', CON: 'Connecticut Sun', DAL: 'Dallas Wings',
+      GSV: 'Golden State Valkyries', IND: 'Indiana Fever', LVA: 'Las Vegas Aces', LV: 'Las Vegas Aces',
+      LAS: 'Los Angeles Sparks', LA: 'Los Angeles Sparks', MIN: 'Minnesota Lynx', NYL: 'New York Liberty',
+      NY: 'New York Liberty', PHX: 'Phoenix Mercury', PHO: 'Phoenix Mercury', SEA: 'Seattle Storm',
+      TOR: 'Toronto Tempo', WAS: 'Washington Mystics', WSH: 'Washington Mystics'
+    };
     function getDisplayTeamName(code, sportKey) {
-      const u = String(code || '').toUpperCase().trim();
-      if (String(sportKey || state.activeSport || '').toLowerCase() === 'soccer') {
+      const raw = String(code || '').trim();
+      if (!raw) return '';
+      const u = raw.toUpperCase();
+      const sp = String(sportKey || (typeof state !== 'undefined' ? state.activeSport : '') || '').toLowerCase();
+      if (sp === 'soccer') {
         if (typeof SOCCER_META_2627 !== 'undefined' && SOCCER_META_2627[u]?.name) return SOCCER_META_2627[u].name;
         if (SOCCER_FULL_NAMES[u]) return SOCCER_FULL_NAMES[u];
       }
-      return u;
+      if (sp === 'nfl') {
+        if (typeof NFL_32_META_2627 !== 'undefined' && NFL_32_META_2627[u]?.name) return NFL_32_META_2627[u].name;
+        if (NFL_FULL_NAMES[u]) return NFL_FULL_NAMES[u];
+      }
+      if (sp === 'wnba' && WNBA_FULL_NAMES[u]) return WNBA_FULL_NAMES[u];
+      if ((sp === 'ncaab' || sp === 'cfb') && typeof TEAM_META_2627 !== 'undefined' && TEAM_META_2627[u]?.name) return TEAM_META_2627[u].name;
+      if (typeof NBA_30_META_2627 !== 'undefined' && NBA_30_META_2627[u]?.name) return NBA_30_META_2627[u].name;
+      if (NBA_FULL_NAMES[u]) return NBA_FULL_NAMES[u];
+      if (NFL_FULL_NAMES[u]) return NFL_FULL_NAMES[u];
+      if (WNBA_FULL_NAMES[u]) return WNBA_FULL_NAMES[u];
+      if (SOCCER_FULL_NAMES[u]) return SOCCER_FULL_NAMES[u];
+      return raw;
+    }
+    function formatMatchupFull(matchupStr, sportKey) {
+      const s = String(matchupStr || '').trim();
+      if (!s.includes('@')) return s;
+      const pts = s.split('@').map(x => getDisplayTeamName(x.trim(), sportKey));
+      return `${pts[0]} @ ${pts[1]}`;
     }
     function computeSpreadImpliedSplit(dkSideStr, awayT, homeT, fallbackTrue, favT) {
       const s = String(dkSideStr || '').trim();
@@ -4196,7 +4248,7 @@
         <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
           <div class="grid grid-cols-3 items-center gap-2 border-b border-slate-800 pb-3">
             <div class="text-left">
-              <div class="text-sm sm:text-base font-black text-cyan-300">${isSocOv ? getDisplayTeamName(awayT, ovSport) : aw.name} (${awayT})</div>
+              <div class="text-sm sm:text-base font-black text-cyan-300">${getDisplayTeamName(awayT, ovSport) || aw.name}</div>
               <div class="text-[11px] font-bold text-white">${aw.record} <span class="text-slate-400 font-normal">&bull; ${aw.conf} &bull; ${aw.leagueRk}</span></div>
               <div class="text-[10px] text-slate-400">L10: ${aw.l10} | H: ${aw.home} | A: ${aw.away}</div>
             </div>
@@ -4205,7 +4257,7 @@
               <div class="text-[10px] text-slate-400 mt-1">${g.time || ''} ET &bull; ${g.dkSide || ''}</div>
             </div>
             <div class="text-right">
-              <div class="text-sm sm:text-base font-black text-amber-300">${isSocOv ? getDisplayTeamName(homeT, ovSport) : hm.name} (${homeT})</div>
+              <div class="text-sm sm:text-base font-black text-amber-300">${getDisplayTeamName(homeT, ovSport) || hm.name}</div>
               <div class="text-[11px] font-bold text-white">${hm.record} <span class="text-slate-400 font-normal">&bull; ${hm.conf} &bull; ${hm.leagueRk}</span></div>
               <div class="text-[10px] text-slate-400">L10: ${hm.l10} | H: ${hm.home} | A: ${hm.away}</div>
             </div>
@@ -4647,7 +4699,7 @@
             <!-- Live Matchup News & Injury Feed Dock (#5) -->
             <div id="ovLiveNewsBox" class="rounded-xl border border-cyan-500/30 bg-slate-950/75 p-3.5 space-y-2 text-[11px]">
               <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
-                <span class="font-bold text-cyan-300 uppercase tracking-wider text-[10px]">Live Matchup News &amp; Injury Feed (${awayT} vs ${homeT})</span>
+                <span class="font-bold text-cyan-300 uppercase tracking-wider text-[10px]">Live Matchup News &amp; Injury Feed (${getDisplayTeamName(awayT, ovSport)} vs ${getDisplayTeamName(homeT, ovSport)})</span>
                 <span class="text-[10px] text-slate-400">ESPN Live Wire</span>
               </div>
               <div id="ovLiveNewsList" class="space-y-1.5 text-slate-300">Checking latest news &amp; injury updates...</div>
@@ -4994,14 +5046,17 @@
         const checkIcon = isFavWin
           ? '<span class="font-black text-emerald-400 mr-1.5">&#10003;</span>'
           : (isDogWin ? '<span class="font-black text-rose-400 mr-1.5">&#10007;</span>' : '<span class="font-bold text-slate-500 mr-1.5">&mdash;</span>');
+        const winnerFull = winner === 'EVEN' ? 'EVEN' : getDisplayTeamName(winner, notesSport);
+        const awayFullN = getDisplayTeamName(awayT, notesSport);
+        const homeFullN = getDisplayTeamName(homeT, notesSport);
         const edgePill = tie
           ? '<span class="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-300">EVEN</span>'
-          : `<span class="rounded border ${isFavWin ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'} px-1.5 py-0.5 text-[9px] font-bold">EDGE: ${winner}</span>`;
+          : `<span class="rounded border ${isFavWin ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'} px-1.5 py-0.5 text-[9px] font-bold">EDGE: ${winnerFull}</span>`;
         return `
           <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 px-2 rounded hover:bg-slate-900/50 text-[11px]">
             <div class="min-w-0 flex-1">
               <span class="font-bold text-white">${checkIcon}${cat}:</span>
-              <span class="text-slate-300 ml-1">${awayT} <strong class="${winner === awayT ? 'text-cyan-300' : 'text-slate-200'}">${aVal}</strong> vs ${homeT} <strong class="${winner === homeT ? 'text-emerald-300' : 'text-slate-200'}">${hVal}</strong></span>
+              <span class="text-slate-300 ml-1">${awayFullN} <strong class="${winner === awayT ? 'text-cyan-300' : 'text-slate-200'}">${aVal}</strong> vs ${homeFullN} <strong class="${winner === homeT ? 'text-emerald-300' : 'text-slate-200'}">${hVal}</strong></span>
               <span class="text-slate-400 text-[10px] ml-1.5">&mdash; ${noteLine}</span>
             </div>
             <div class="shrink-0">${edgePill}</div>
@@ -5019,9 +5074,10 @@
         const domCount = fHits.length > dHits.length ? fHits.length : (dHits.length > fHits.length ? dHits.length : fHits.length);
         const domPct = Math.round((domCount / tot) * 100);
         const lopsided = domTeam !== 'EVEN' && domPct >= 67;
+        const domTeamFull = domTeam === 'EVEN' ? 'EVEN' : getDisplayTeamName(domTeam, notesSport);
         const statusLabel = domTeam === 'EVEN'
           ? `SPLIT / EVEN (${fHits.length}-${dHits.length})`
-          : (lopsided ? `LOPSIDED EDGE: ${domTeam} (${domCount}/${tot} • ${domPct}%)` : `SLIGHT EDGE: ${domTeam} (${domCount}/${tot} • ${domPct}%)`);
+          : (lopsided ? `LOPSIDED EDGE: ${domTeamFull} (${domCount}/${tot} • ${domPct}%)` : `SLIGHT EDGE: ${domTeamFull} (${domCount}/${tot} • ${domPct}%)`);
         const statusCls = domTeam === favTeam
           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
           : (domTeam === dogTeam ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300' : 'border-amber-500/40 bg-amber-500/15 text-amber-300');
@@ -6900,7 +6956,7 @@
         <div class="flex flex-wrap items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-950/20 p-1.5">
           <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-300 mr-1">Active Slate Teams:</span>
           ${allSlateTeamsT.map(t => `
-            <button type="button" data-tteam="${t}" class="tteam-btn rounded px-2.5 py-0.5 text-[10px] font-bold transition ${state.trackerSelectedTeam === t ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">${t}</button>
+            <button type="button" data-tteam="${t}" class="tteam-btn rounded px-2.5 py-0.5 text-[10px] font-bold transition ${state.trackerSelectedTeam === t ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">${getDisplayTeamName(t)}</button>
           `).join('')}
         </div>
       ` : '';
@@ -6964,7 +7020,7 @@
                 const renderPtRow = (r) => `
                   <tr class="hover:bg-slate-800/40">
                     <td class="px-2 py-1.5 whitespace-nowrap">
-                      <div class="font-bold text-white">${r.player} <span class="text-slate-400 font-normal">(${r.team})</span>${r.tierObj ? `<span class="ml-1 rounded border px-1 py-0 text-[8px] font-bold ${r.tierObj.cls}">${r.tierObj.label}</span>` : ''}</div>
+                      <div class="font-bold text-white">${r.player} <span class="text-slate-400 font-normal">(${getDisplayTeamName(r.team)})</span>${r.tierObj ? `<span class="ml-1 rounded border px-1 py-0 text-[8px] font-bold ${r.tierObj.cls}">${r.tierObj.label}</span>` : ''}</div>
                       <div class="text-emerald-300 font-semibold">${r.line} ${r.cat} (${r.prob.toFixed(1)}%)</div>
                     </td>
                     <td class="px-2 py-1.5 text-center whitespace-nowrap font-bold ${r.streak >= 3 ? 'text-amber-300' : (r.streak === 0 ? 'text-rose-300' : 'text-slate-300')}">${r.streak}G</td>
@@ -8307,7 +8363,7 @@
           <div class="flex flex-wrap items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-950/20 p-1.5">
             <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-300 mr-1">Active Slate Teams:</span>
             ${allSlateTeamsL.map(t => `
-              <button type="button" data-lteam="${t}" class="lteam-btn rounded px-2.5 py-0.5 text-[10px] font-bold transition ${state.leadersSelectedTeam === t ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">${t}</button>
+              <button type="button" data-lteam="${t}" class="lteam-btn rounded px-2.5 py-0.5 text-[10px] font-bold transition ${state.leadersSelectedTeam === t ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">${getDisplayTeamName(t)}</button>
             `).join('')}
           </div>
         ` : '';
@@ -9487,7 +9543,7 @@
               <tbody class="divide-y divide-red-900/40">
                 ${sweeperRows.map(r => `
                   <tr class="hover:bg-red-900/20">
-                    <td class="px-1.5 py-1.5 font-bold text-amber-300">${r.player} <span class="text-[10px] font-normal text-slate-300">(${r.team})</span>${tsaSheetState.sweatMode ? renderSweatCell(r) : ''}</td>
+                    <td class="px-1.5 py-1.5 font-bold text-amber-300">${r.player} <span class="text-[10px] font-normal text-slate-300">(${getDisplayTeamName(r.team)})</span>${tsaSheetState.sweatMode ? renderSweatCell(r) : ''}</td>
                     <td class="px-1 py-1.5 font-semibold text-white whitespace-nowrap">${r.prop}</td>
                     <td class="px-1 py-1.5 text-center font-bold ${parseInt(r.l5,10) >= 80 ? 'text-emerald-400' : 'text-slate-200'}">${r.l5}</td>
                     <td class="px-1 py-1.5 text-center font-bold ${parseInt(r.szn,10) >= 80 ? 'text-emerald-400' : 'text-slate-200'}">${enrichTsaRow(r).l10}</td>
@@ -12119,11 +12175,27 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           if (!r.ok) throw new Error('news unavailable');
           const d = await r.json();
           const arts = Array.isArray(d.articles) ? d.articles : [];
-          const kw = [awAbbr, hmAbbr, ...(String(awName || '').split(' ')), ...(String(hmName || '').split(' '))]
-            .map(s => s.toLowerCase()).filter(s => s.length >= 3);
+          const _teamNameExpand = {
+            MIL: ['milwaukee', 'bucks'], MEM: ['memphis', 'grizzlies'], BOS: ['boston', 'celtics'],
+            SAS: ['san antonio', 'spurs'], ATL: ['atlanta', 'hawks'], POR: ['portland', 'blazers', 'trail blazers'],
+            PHI: ['philadelphia', '76ers', 'sixers'], UTA: ['utah', 'jazz'], LAL: ['lakers'], LAC: ['clippers'],
+            NYK: ['knicks'], BKN: ['nets', 'brooklyn'], GSW: ['warriors', 'golden state'], OKC: ['thunder'],
+            DEN: ['nuggets', 'denver'], MIN: ['timberwolves', 'wolves'], DAL: ['mavericks', 'mavs'],
+            HOU: ['rockets', 'houston'], CHI: ['bulls', 'chicago'], MIA: ['heat', 'miami'],
+            CLE: ['cavaliers', 'cavs'], IND: ['pacers'], DET: ['pistons'], ORL: ['magic'],
+            TOR: ['raptors'], CHA: ['hornets'], WAS: ['wizards'], SAC: ['kings'], PHX: ['suns'], NOP: ['pelicans']
+          };
+          const _rawTerms = [
+            awAbbr, hmAbbr,
+            ...(_teamNameExpand[String(awAbbr || '').toUpperCase()] || []),
+            ...(_teamNameExpand[String(hmAbbr || '').toUpperCase()] || []),
+            ...(String(awName || '').split(' ')),
+            ...(String(hmName || '').split(' '))
+          ].map(s => String(s || '').trim().toLowerCase()).filter(s => s.length >= 3);
+          const _kwRegexes = Array.from(new Set(_rawTerms)).map(k => new RegExp('\\b' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'));
           const matched = arts.filter(a => {
-            const hay = `${a.headline || ''} ${a.description || ''}`.toLowerCase();
-            return kw.some(k => hay.includes(k));
+            const hay = `${a.headline || ''} ${a.description || ''}`;
+            return _kwRegexes.some(rx => rx.test(hay));
           }).slice(0, 4);
           const showArts = matched;
           listEl.innerHTML = showArts.length ? showArts.map(a => `
