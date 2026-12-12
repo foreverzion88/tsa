@@ -35,6 +35,8 @@
     @media (max-width: 640px) {
       .table-scroll-touch, table { -webkit-overflow-scrolling: touch; }
       #tsaSlipDrawer { right: 0.5rem; bottom: 0.5rem; width: calc(100vw - 1rem); max-width: 24rem; }
+      @media (max-width: 640px) { #tsaSlipDrawer { max-width: 18.5rem; } }
+      main { padding-bottom: 5.5rem !important; }
       #homePageView, #schedulePageView { padding-left: 0.25rem; padding-right: 0.25rem; }
       .ml-card, .home-item-btn, .sched-matchup-card { padding: 0.75rem !important; }
     }
@@ -556,7 +558,7 @@
                 <i data-lucide="layers" class="h-4 w-4 text-amber-400"></i>
                 <span>TSA Sheets — Daily Sheet Sweeper &amp; 80%+ Club</span>
               </h2>
-              <p class="text-[11px] text-slate-400">DraftKings Lines (.5 Hook) &bull; 8-player Sheet Sweeper &bull; 12-player TSA Locks &bull; 12-player TSA Combo Locks &bull; Ranked: Stat Leaders &rarr; Team Leaders &rarr; Impact Players</p>
+              <p class="text-[11px] text-slate-400">DraftKings &amp; PrizePicks Tailored &bull; 5-player Sheet Sweeper &bull; 10-player TSA Locks &bull; 10-player TSA Combo Locks &bull; Ranked: Stat Leaders &rarr; Team Leaders &rarr; Impact Players</p>
             </div>
             <span class="rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[10px] font-bold text-amber-300">TSA SHEETS PAGE</span>
           </div>
@@ -3064,8 +3066,7 @@
             for (let i = 0; i < logs.length; i++) {
               if (logs[i] > solved.overLine) streak++; else break;
             }
-            const sSlice = logs.slice(0, Math.max(streak, 5));
-            const streakAvg = sSlice.length ? (sSlice.reduce((a, b) => a + b, 0) / sSlice.length).toFixed(1) : c.mean.toFixed(1);
+            const streakLabel = streak === 0 ? '0 games (Missed last game)' : `${streak}G`;
             const zScore = c.sd > 0 ? ((solved.overLine - c.mean) / c.sd).toFixed(2) : '0.00';
             const cushion = (medianVal - solved.overLine).toFixed(1);
             const underTxt = state.oversOnly ? '' : `<span class="ml-1 text-rose-300">U${solved.underLine} (${solved.underProb.toFixed(1)}%)</span>`;
@@ -3103,7 +3104,7 @@
                 <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5 text-[10px] tabular-nums">
                   <div class="rounded border border-slate-800 bg-slate-900/70 px-2 py-1">
                     <div class="text-slate-400 text-[9px]">Streak</div>
-                    <div id="tp_strk_${key}" class="font-bold text-amber-300">${streak}G (${streakAvg})</div>
+                    <div id="tp_strk_${key}" class="font-bold ${streak >= 3 ? 'text-amber-300' : (streak === 0 ? 'text-rose-300' : 'text-slate-200')}">${streakLabel}</div>
                   </div>
                   <div class="rounded border border-slate-800 bg-slate-900/70 px-2 py-1">
                     <div class="text-slate-400 text-[9px]">Average</div>
@@ -3143,7 +3144,7 @@
                       ${logs.slice(0, 10).map(v => `<span class="rounded px-1.5 py-0.5 text-[9px] font-bold ${v > solved.overLine ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${v}</span>`).join('')}
                     </div>
                   </div>
-                  <div class="text-slate-300"><span class="font-semibold text-slate-400">H2H:</span> ${p.matchup} (${p.riskStatus === 'NO BLOWOUT RISK' ? 'Clean Script' : 'Blowout Watch'})</div>
+                  <div class="text-slate-300"><span class="font-semibold text-slate-400">H2H:</span> ${(g && g.h2hDossier && g.h2hDossier.logs && g.h2hDossier.logs.length) ? `H2H Avg ${(g.h2hDossier.logs.reduce((a, b) => a + Number(b.total || 0), 0) / g.h2hDossier.logs.length).toFixed(1)} (${g.h2hDossier.logs.length}G)` : '--'}</div>
                 </div>
 
                 <!-- The Mismatch & The Edge -->
@@ -3886,7 +3887,7 @@
         const awOv = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(awT) : {};
         const hmOv = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(hmT) : {};
         const traps = typeof evaluateTrapGameSignals === 'function' ? evaluateTrapGameSignals(g, state.activeSport) : [];
-        const base = typeof TSA_ODDS_BACKEND_URL === 'string' && TSA_ODDS_BACKEND_URL ? TSA_ODDS_BACKEND_URL.replace(/\/+$/, '') : '';
+        const base = (typeof state !== 'undefined' && state.backendUrl ? state.backendUrl : (localStorage.getItem('tsa_odds_backend_url') || 'https://tsa-odds-backend.onrender.com')).replace(/\/+$/, '');
         if (!base) throw new Error('Backend URL not configured.');
 
         const res = await fetch(`${base}/api/game-read/ai`, {
@@ -4860,21 +4861,25 @@
         return `<strong>${name}</strong> (${catKey} safe floor)`;
       };
 
+      const _outSetNotes = (typeof getOutPlayersSet === 'function') ? getOutPlayersSet([g]) : new Set();
+      const _stripPos = (s) => String(s || '').replace(/^(PG|SG|SF|PF|C|G|F)\s+/i, '').replace(/\s*\(GTD\)/i, '').trim();
+      const _normNoteKey = (s) => _stripPos(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
       const getPrimaryAndSecondary = (teamCode, isAwaySide, dObj, focus = 'all') => {
         const s5Str = isAwaySide ? (g.awayStarters || '') : (g.homeStarters || '');
         const benchStr = isAwaySide ? (g.awayBench || '') : (g.homeBench || '');
         const s5List = s5Str.split('|').map(s => s.trim()).filter(Boolean).map(s => {
-          const m = s.match(/^(PG|SG|SF|PF|C)\s+(.*)$/i);
-          return m ? { pos: m[1].toUpperCase(), name: m[2].replace(/\s*\(GTD\)/i, '').trim() } : { pos: 'F', name: s.replace(/\s*\(GTD\)/i, '').trim() };
-        }).filter(x => x.name && !x.name.toLowerCase().includes('syncing'));
-        const benchList = benchStr.replace(/\([^)]*\)/g, '').split(',').map(s => s.trim()).filter(x => x && !x.toLowerCase().includes('syncing'));
+          const m = s.match(/^(PG|SG|SF|PF|C|G|F)\s+(.*)$/i);
+          return m ? { pos: m[1].toUpperCase(), name: _stripPos(m[2]) } : { pos: 'F', name: _stripPos(s) };
+        }).filter(x => x.name && !x.name.toLowerCase().includes('syncing') && !_outSetNotes.has(_normNoteKey(x.name))).slice(0, 5);
+        const benchList = benchStr.replace(/\([^)]*\)/g, '').split(',').map(s => _stripPos(s)).filter(x => x && !x.toLowerCase().includes('syncing') && !_outSetNotes.has(_normNoteKey(x)));
 
         const picks = [];
         const seen = new Set();
         const addP = (nm, avgHint = null) => {
-          const clean = cleanLeader(nm);
+          const clean = _stripPos(cleanLeader(nm));
           if (!clean || clean === '--' || clean.toLowerCase().includes('team leader')) return;
-          const k = clean.toLowerCase();
+          const k = _normNoteKey(clean);
+          if (!k || _outSetNotes.has(k)) return;
           if (!seen.has(k)) { seen.add(k); picks.push({ name: clean, avgHint }); }
         };
 
@@ -5642,8 +5647,15 @@
 
       const homeProb = g.fav === homeTeam ? g.mlProb : +(100 - g.mlProb).toFixed(1);
       const awayProb = +(100 - homeProb).toFixed(1);
-      const dkMl = g.dkMl || `${g.dkSide}`;
+      const _probToMl = (p) => {
+        const pr = Math.min(96, Math.max(4, Number(p) || 50));
+        return pr >= 50 ? `-${Math.round((pr / (100 - pr)) * 100)}` : `+${Math.round(((100 - pr) / pr) * 100)}`;
+      };
       const homeImplied = g.impliedMl != null ? g.impliedMl : (g.fav === homeTeam ? 65.0 : 35.0);
+      const awayImpliedCalc = +(100 - homeImplied).toFixed(1);
+      const _rawDkMl = String(g.dkMl || '').trim();
+      const _isValidMlStr = _rawDkMl && !/[+-]?\d+\.5/.test(_rawDkMl) && _rawDkMl !== String(g.dkSide || '').trim();
+      const dkMl = _isValidMlStr ? _rawDkMl : `${awayTeam} ${_probToMl(awayImpliedCalc)} / ${homeTeam} ${_probToMl(homeImplied)}`;
       const awayImplied = +(100 - homeImplied).toFixed(1);
       const homeCushion = +(homeProb - homeImplied).toFixed(1);
       const awayCushion = +(awayProb - awayImplied).toFixed(1);
@@ -5678,22 +5690,44 @@
         awayOreb: '24.8%', homeOreb: '27.4%', awayFtr: '.258', homeFtr: '.291'
       };
 
-      const rirVector = g.rirVector || 'RIR Injury Downgrade Vector: Confirmed OUT players quarantined; GTDs scaled for 50% minute/efficiency penalty.';
-      const rawNet = g.rawNet || `Raw Net Rating Gap: +${g.projMargin.toFixed(1)} ${g.fav}`;
-      const injuryAdj = g.injuryAdj || 'Active-Roster RANR Attrition Penalty applied for confirmed OUT starters/rotation players';
-      const ranrNote = g.ranrNote || `Final Adjusted RANR: +${g.projMargin.toFixed(1)} ${g.fav}`;
-      const luckAway = g.luckAway || `${awayTeam}: Season Win% vs. Point Differential | Actual vs. Expected W-L + L10/L5 Form`;
-      const luckHome = g.luckHome || `${homeTeam}: Season Win% vs. Point Differential | Actual vs. Expected W-L + L10/L5 Form`;
-      const luckDetail = g.luckDetail || g.luckTag;
-      const fourFactors = g.fourFactors || `eFG%: ${awayTeam} ${sbmData.awayEfg} vs ${homeTeam} ${sbmData.homeEfg} | TOV%: ${sbmData.awayTov} vs ${sbmData.homeTov} | OREB%: ${sbmData.awayOreb} vs ${sbmData.homeOreb} | FT Rate: ${sbmData.awayFtr} vs ${sbmData.homeFtr}`;
+      const _countOutList = (str) => {
+        const s = String(str || '');
+        const m = s.match(/OUT\s*\((\d+)\)/i);
+        if (m) return Number(m[1]) || 0;
+        if (/0\/5 confirmed OUT|none/i.test(s)) return 0;
+        const body = s.split('|')[0].replace(/^OUT[^:]*:/i, '').trim();
+        return body ? body.split(',').filter(x => x.trim()).length : 0;
+      };
+      const _awayOutCnt = _countOutList(awayOut);
+      const _homeOutCnt = _countOutList(homeOut);
+      const _awayPen = +(_awayOutCnt * 0.9).toFixed(1);
+      const _homePen = +(_homeOutCnt * 0.9).toFixed(1);
+      const _netAttrition = +((g.fav === homeTeam ? (_awayPen - _homePen) : (_homePen - _awayPen))).toFixed(1);
+      const _rawGapVal = +(Math.max(0.5, g.projMargin - _netAttrition)).toFixed(1);
+      const _stripDupPrefix = (txt, prefix) => String(txt || '').replace(new RegExp('^' + prefix + '\\s*[:\\-]?\\s*', 'i'), '').trim();
 
-      const paceLine = g.paceLine || `${awayTeam} Pace vs. ${homeTeam} Pace | Projected Match Pace: ${g.projTotal.toFixed(1)} Total`;
+      const rirVector = _stripDupPrefix(g.rirVector || 'Confirmed OUT players quarantined; GTDs scaled for 50% minute/efficiency penalty.', 'RIR Injury Downgrade Vector');
+      const rawNet = _stripDupPrefix(g.rawNet || `+${_rawGapVal.toFixed(1)} ${g.fav} (pre-injury baseline)`, 'Raw Net Rating Gap');
+      const injuryAdj = _stripDupPrefix(g.injuryAdj || `${awayTeam} ${_awayOutCnt} OUT (-${_awayPen} pts) vs ${homeTeam} ${_homeOutCnt} OUT (-${_homePen} pts) -> Net ${_netAttrition >= 0 ? '+' : ''}${_netAttrition} ${g.fav}`, 'Active-Roster RANR Attrition Penalty');
+      const ranrNote = _stripDupPrefix(g.ranrNote || `+${g.projMargin.toFixed(1)} ${g.fav} (after ${_awayOutCnt + _homeOutCnt} OUT attrition)`, 'Final Adjusted RANR');
+      const luckAway = _stripDupPrefix(g.luckAway || `Season Win% vs. Point Differential | Actual vs. Expected W-L + L10/L5 Form`, awayTeam);
+      const luckHome = _stripDupPrefix(g.luckHome || `Season Win% vs. Point Differential | Actual vs. Expected W-L + L10/L5 Form`, homeTeam);
+      const luckDetail = g.luckDetail || g.luckTag;
+      const fourFactors = g.fourFactors || `eFG%: ${awayTeam} ${sbmData.awayEfg} vs ${homeTeam} ${sbmData.homeEfg} | TOV%: ${awayTeam} ${sbmData.awayTov} vs ${homeTeam} ${sbmData.homeTov} | OREB%: ${awayTeam} ${sbmData.awayOreb} vs ${homeTeam} ${sbmData.homeOreb} | FT Rate: ${awayTeam} ${sbmData.awayFtr} vs ${homeTeam} ${sbmData.homeFtr}`;
+
+      const _ovA = (typeof getTeamOverviewData === 'function') ? getTeamOverviewData(awayTeam) : null;
+      const _ovH = (typeof getTeamOverviewData === 'function') ? getTeamOverviewData(homeTeam) : null;
+      const _paceA = (_ovA && _ovA.pace) ? _ovA.pace : (98.5 + ((g.projTotal - 220) * 0.15)).toFixed(1);
+      const _paceH = (_ovH && _ovH.pace) ? _ovH.pace : (99.2 + ((g.projTotal - 220) * 0.15)).toFixed(1);
+      const _matchPace = ((parseFloat(_paceA) + parseFloat(_paceH)) / 2 || 99.0).toFixed(1);
+      const paceLine = g.paceLine || `${awayTeam} ${_paceA} poss vs. ${homeTeam} ${_paceH} poss | Projected Match Pace: ${_matchPace} poss (Proj Total: ${g.projTotal.toFixed(1)})`;
       const filterCap = g.filterCap || (isPass ? 'TRIGGERED — Exceeds -250 heavy favorite cap' : 'PASSED — Within -250 ML cap');
-      const filterInj = g.filterInj || 'PASSED — Below 4+ rotation injury threshold';
+      const _injTriggered = _awayOutCnt >= 4 || _homeOutCnt >= 4;
+      const filterInj = g.filterInj || (_injTriggered ? `TRIGGERED — ${awayTeam} ${_awayOutCnt} OUT / ${homeTeam} ${_homeOutCnt} OUT (4+ rotation injury threshold)` : `PASSED — ${awayTeam} ${_awayOutCnt} OUT / ${homeTeam} ${_homeOutCnt} OUT (below 4+ threshold)`);
       const filterForm = g.filterForm || 'PASSED — Neither team in sub-.300 / 0–5 L5 cold skid';
       const mlFilter = g.mlFilter || (isPass ? 'AUTO PASS — Exceeds -250 heavy favorite cap' : 'CLEARED — All Moneyline safety checks passed');
-      const floorGeo = g.floorGeo || `Tactical Blueprint: Active rotation geometry and transition vs. half-court pace favor ${g.fav} (+${g.projMargin.toFixed(1)}).`;
-      const statSync = g.statSync || `Detected Statistical Synchrony: Four Factors, garbage-time filtered defense, and standings context align behind ${g.fav}.`;
+      const floorGeo = _stripDupPrefix(g.floorGeo || `Active rotation geometry and transition vs. half-court pace favor ${g.fav} (+${g.projMargin.toFixed(1)}).`, 'Tactical Blueprint');
+      const statSync = _stripDupPrefix(g.statSync || `Four Factors, garbage-time filtered defense, and standings context align behind ${g.fav}.`, 'Detected Statistical Synchrony');
       const edgeCompass = g.edgeCompass || `Pace Target: ${g.dkTotal} • Glass Target: Frontcourt rebounding edge • Playmaker Target: Perimeter spacing gravity`;
       const ouLadder = g.ouLadder || `DK Total: ${g.dkTotal} | Projected: ${g.projTotal.toFixed(1)} | 80%+ Alt Total: ${g.altTotal} (${g.altTotalProb.toFixed(1)}%)`;
       const h2hLogs = g.h2hLogs || 'Full Season / Modern H2H Logs: 100% H2H Floor & Ceiling envelope computed.';
@@ -6756,8 +6790,6 @@
         for (let i = 0; i < arr.length; i++) {
           if (arr[i] > line) streak++; else break;
         }
-        const streakSlice = arr.slice(0, Math.max(streak, 5));
-        const streakAvg = streakSlice.length ? +(streakSlice.reduce((a, b) => a + b, 0) / streakSlice.length).toFixed(1) : avg;
         const hits = arr.filter(v => v > line).length;
         const hitPct = arr.length ? Math.round((hits / arr.length) * 100) : 0;
         const pObj = activePlayers.find(item => normN(item.name) === normN(playerName));
@@ -6769,7 +6801,7 @@
         return {
           player: playerName, team, cat: catKey, line, prob: Number(prob) || 80,
           tsPct: (() => { const ef = getCategoryEfficiencyMetric(playerName, catKey); return `${ef.label} ${ef.val}`; })(),
-          streak, streakAvg, avg, median, hits, total: arr.length, hitPct,
+          streak, avg, median, hits, total: arr.length, hitPct,
           compFloor, histFloor, h2hText, logs: arr, tierObj, reg
         };
       };
@@ -6807,7 +6839,9 @@
         filtered.forEach(p => {
           const pTeam = (p.badges || '').split('|').pop().trim().toUpperCase();
           const tierObj = getRoleTier(normN(p.name));
-          const h2hText = `${p.matchup} (${p.riskStatus === 'NO BLOWOUT RISK' ? 'Clean Script' : 'Blowout Watch'})`;
+          const _gH2h = activeGames.find(item => item.matchup === p.matchup);
+          const _hLogs = (_gH2h && _gH2h.h2hDossier && Array.isArray(_gH2h.h2hDossier.logs)) ? _gH2h.h2hDossier.logs : [];
+          const h2hText = _hLogs.length ? `H2H Avg ${(_hLogs.reduce((a, b) => a + Number(b.total || 0), 0) / _hLogs.length).toFixed(1)} (${_hLogs.length}G)` : '--';
           p.cats.forEach(c => {
             if (tCat !== 'ALL' && c.cat !== tCat) return;
             const thresh = getPropThreshold(p.id, c.cat);
@@ -6822,32 +6856,41 @@
         const isAway = parts[0] === team;
         const startersStr = isAway ? g.awayStarters : g.homeStarters;
         const benchStr = isAway ? g.awayBench : g.homeBench;
-        const starterNames = (startersStr || '').split('|').map(s => s.trim().replace(/^(PG|SG|SF|PF|C)\s+/i, '').trim()).filter(Boolean);
-        const benchNames = (benchStr || '').replace(/\([^)]*\)/g, '').trim().split(',').map(s => s.trim()).filter(Boolean);
+        const _outSetT = (typeof getOutPlayersSet === 'function') ? getOutPlayersSet([g]) : new Set();
+        const _dedupNames = (arr) => {
+          const seen = new Set();
+          return arr.map(s => s.replace(/^(PG|SG|SF|PF|C|G|F)\s+/i, '').trim()).filter(n => {
+            const k = normN(n);
+            if (!k || _outSetT.has(k) || seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          });
+        };
+        const starterNames = _dedupNames((startersStr || '').split('|')).slice(0, 5);
+        const benchNames = _dedupNames((benchStr || '').replace(/\([^)]*\)/g, '').split(',')).filter(b => !starterNames.some(s => normN(s) === normN(b)));
         teamRotationMeta = { team, matchup: g.matchup || '', time: g.time || '', startersStr, benchStr, isWin: (g.fav || '').toUpperCase() === team, sCount: starterNames.length, bCount: benchNames.length };
 
-        const teamPlayers = activePlayers.filter(p => (p.badges || '').split('|').pop().trim().toUpperCase() === team);
-        const benchBaseByCat = { PTS: 8.5, REB: 3.6, AST: 2.2, '3PM': 1.3, BLK: 0.5, STL: 0.7, PR: 12.1, PA: 10.7, AR: 5.8, PRA: 14.3 };
+        const teamPlayers = activePlayers.filter(p => (p.badges || '').split('|').pop().trim().toUpperCase() === team && !_outSetT.has(normN(p.name)));
+        const _hLogsT = (g && g.h2hDossier && Array.isArray(g.h2hDossier.logs)) ? g.h2hDossier.logs : [];
+        const _teamH2hTxt = _hLogsT.length ? `H2H Avg ${(_hLogsT.reduce((a, b) => a + Number(b.total || 0), 0) / _hLogsT.length).toFixed(1)} (${_hLogsT.length}G)` : '--';
 
         teamPlayers.forEach(p => {
           const tierObj = getRoleTier(normN(p.name));
-          const h2hText = `${p.matchup} (${p.riskStatus === 'NO BLOWOUT RISK' ? 'Clean Script' : 'Blowout Watch'})`;
           p.cats.forEach(c => {
             if (tCat !== 'ALL' && c.cat !== tCat) return;
             const thresh = getPropThreshold(p.id, c.cat);
             const solved = solvePropAtThreshold(c.mean, c.sd, thresh);
-            rows.push(buildTrackerRow(p.name, team, c.cat, c.mean.toFixed(1), c.logs, solved.overLine, solved.overProb, h2hText, tierObj));
+            rows.push(buildTrackerRow(p.name, team, c.cat, c.mean.toFixed(1), c.logs, solved.overLine, solved.overProb, _teamH2hTxt, tierObj));
           });
         });
-        // Add active bench rotation players for selected categories
+        // Add active bench rotation players ONLY if real cached/live logs exist (no synthetic -1 cascade)
         const benchCats = tCat === 'ALL' ? getSportCategoryList(state.activeSport).filter(k => k !== 'ALL').slice(0, 4) : [tCat];
-        benchNames.forEach((bName, bIdx) => {
+        benchNames.forEach((bName) => {
           if (teamPlayers.some(p => normN(p.name) === normN(bName))) return;
           benchCats.forEach(ck => {
-            const avgB = Math.max(0.3, (benchBaseByCat[ck] || 5.0) * (1 - bIdx * 0.07));
-            const m = getLeaderMetricsFor(bName, ck, avgB.toFixed(1));
-            if (m) {
-              rows.push(buildTrackerRow(bName, team, ck, avgB.toFixed(1), m.logs, m.overLine, m.overProb, `${g.matchup || ''} (Bench Role)`, { tier: 4, label: 'BENCH', cls: 'bg-slate-800 text-amber-300 border-amber-500/30' }));
+            const m = getLeaderMetricsFor(bName, ck, null);
+            if (m && m.logs && m.logs.length) {
+              rows.push(buildTrackerRow(bName, team, ck, m.avg || m.median || '--', m.logs, m.overLine, m.overProb, _teamH2hTxt, { tier: 4, label: 'BENCH', cls: 'bg-slate-800 text-amber-300 border-amber-500/30' }));
             }
           });
         });
@@ -6924,7 +6967,7 @@
                       <div class="font-bold text-white">${r.player} <span class="text-slate-400 font-normal">(${r.team})</span>${r.tierObj ? `<span class="ml-1 rounded border px-1 py-0 text-[8px] font-bold ${r.tierObj.cls}">${r.tierObj.label}</span>` : ''}</div>
                       <div class="text-emerald-300 font-semibold">${r.line} ${r.cat} (${r.prob.toFixed(1)}%)</div>
                     </td>
-                    <td class="px-2 py-1.5 text-center whitespace-nowrap font-bold ${r.streak >= 3 ? 'text-amber-300' : 'text-slate-300'}">${r.streak}G (${r.streakAvg})</td>
+                    <td class="px-2 py-1.5 text-center whitespace-nowrap font-bold ${r.streak >= 3 ? 'text-amber-300' : (r.streak === 0 ? 'text-rose-300' : 'text-slate-300')}">${r.streak}G</td>
                     <td class="px-2 py-1.5 text-center font-semibold text-white tabular-nums">${r.avg}</td>
                     <td class="px-2 py-1.5 text-center font-semibold text-indigo-300 tabular-nums">${r.tsPct}</td>
                     <td class="px-2 py-1.5 text-center font-semibold text-cyan-300 tabular-nums">${r.median}</td>
@@ -7055,8 +7098,9 @@
                     ${(() => {
                       const dvp = (typeof getDvPMatchupWarning === 'function' && pOpp) ? getDvPMatchupWarning(pTeam, pOpp, c.cat, state.activeSport) : null;
                       const dkSnap = (state.platformMode === 'dk' && typeof snapToDraftKingsMilestone === 'function') ? snapToDraftKingsMilestone(c.cat, solved.overLine, c.mean, c.sd, thresh, false) : null;
+                      const ppDfsLine = (Math.floor(Number(solved.overLine)) + 0.5).toFixed(1);
                       const mktLine = (c.mean - 0.5).toFixed(1);
-                      return `${dvp?.isLockdown ? `<span class="rounded bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.5 text-[9px] font-bold text-rose-300">${dvp.badge}</span>` : ''}${dkSnap?.snapped ? `<span class="rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">DK: ${dkSnap.label} (${dkSnap.prob}%)</span>` : ''}<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-slate-300">Mkt ~${mktLine}</span>`;
+                      return `${dvp?.isLockdown ? `<span class="rounded bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.5 text-[9px] font-bold text-rose-300">${dvp.badge}</span>` : ''}${dkSnap?.snapped ? `<span class="rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">DK: ${dkSnap.label} (${dkSnap.prob}%)</span>` : (state.platformMode === 'pp' ? `<span class="rounded bg-purple-500/20 border border-purple-500/40 px-1.5 py-0.5 text-[9px] font-bold text-purple-300">PP: More ${ppDfsLine}</span>` : '')}<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-slate-300">Mkt ~${mktLine}</span>`;
                     })()}
                     <div id="prop_out_${key}" class="text-right tabular-nums text-[10px]">
                       <span class="font-bold text-emerald-400">O${solved.overLine}</span>
@@ -8281,52 +8325,68 @@
               const tCount = (teamGroupsL[team] || []).length;
 
               // Parse active Starting 5 and active Bench Rotation names for this team
+              const _outSetL = (typeof getOutPlayersSet === 'function') ? getOutPlayersSet([g]) : new Set();
+              const _stripPrefixL = (s) => String(s || '').replace(/^(PG|SG|SF|PF|C|G|F)\s+/i, '').replace(/\s*\(GTD\)/i, '').trim();
               const parseBenchNames = (str) => {
                 if (!str) return [];
                 const clean = str.replace(/\([^)]*\)/g, '').trim();
-                return clean.split(',').map(s => s.trim()).filter(Boolean);
+                const seen = new Set();
+                return clean.split(',').map(_stripPrefixL).filter(n => {
+                  const k = normN(n);
+                  if (!k || _outSetL.has(k) || seen.has(k)) return false;
+                  seen.add(k);
+                  return true;
+                });
               };
               const parseStarterNames = (str) => {
                 if (!str) return [];
-                return str.split('|').map(s => s.trim().replace(/^(PG|SG|SF|PF|C)\s+/i, '').trim()).filter(Boolean);
+                const seen = new Set();
+                return str.split('|').map(_stripPrefixL).filter(n => {
+                  const k = normN(n);
+                  if (!k || _outSetL.has(k) || seen.has(k)) return false;
+                  seen.add(k);
+                  return true;
+                }).slice(0, 5);
               };
               const starterNames = parseStarterNames(starters);
-              const benchNames = parseBenchNames(bench);
-              const benchBaseByCat = {
-                PTS: 8.5, REB: 3.6, AST: 2.2, '3PM': 1.3, BLK: 0.5, STL: 0.7,
-                PR: 12.1, PA: 10.7, AR: 5.8, PRA: 14.3
-              };
+              const benchNames = parseBenchNames(bench).filter(b => !starterNames.some(s => normN(s) === normN(b)));
 
               const teamCatsHtml = visibleCats.map(cat => {
-                const baseTeamRows = cat.filteredRows.filter(item => String(item.r[1]).toUpperCase() === team);
+                const baseTeamRows = cat.filteredRows.filter(item => String(item.r[1]).toUpperCase() === team && !_outSetL.has(normN(item.r[0])));
                 const seenTeamP = new Set(baseTeamRows.map(item => normN(item.r[0])));
                 const mergedRows = [...baseTeamRows];
 
-                // Ensure every Starter & active Bench Rotation player appears in Active Players (Teams)
+                // Add Starters & Bench ONLY when real stats exist (no synthetic -1 cascade)
                 starterNames.forEach(sName => {
                   const nm = normN(sName);
                   if (!seenTeamP.has(nm)) {
-                    seenTeamP.add(nm);
-                    const avgB = (benchBaseByCat[cat.key] || 6.0) * 1.35;
-                    mergedRows.push({
-                      r: [sName, team, avgB.toFixed(1)],
-                      rank: mergedRows.length + 1,
-                      avgNum: avgB,
-                      tierObj: { tier: 3, label: 'STARTER', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' }
-                    });
+                    const m = getLeaderMetricsFor(sName, cat.key, null);
+                    if (m && m.logs && m.logs.length) {
+                      seenTeamP.add(nm);
+                      const avgReal = Number(m.avg || m.median || 0);
+                      mergedRows.push({
+                        r: [sName, team, avgReal.toFixed(1)],
+                        rank: mergedRows.length + 1,
+                        avgNum: avgReal,
+                        tierObj: { tier: 3, label: 'STARTER', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' }
+                      });
+                    }
                   }
                 });
-                benchNames.forEach((bName, bIdx) => {
+                benchNames.forEach((bName) => {
                   const nm = normN(bName);
                   if (!seenTeamP.has(nm)) {
-                    seenTeamP.add(nm);
-                    const avgB = Math.max(0.3, (benchBaseByCat[cat.key] || 5.0) * (1 - bIdx * 0.07));
-                    mergedRows.push({
-                      r: [bName, team, avgB.toFixed(1)],
-                      rank: mergedRows.length + 1,
-                      avgNum: avgB,
-                      tierObj: { tier: 4, label: 'BENCH', cls: 'bg-slate-800 text-amber-300 border-amber-500/30' }
-                    });
+                    const m = getLeaderMetricsFor(bName, cat.key, null);
+                    if (m && m.logs && m.logs.length) {
+                      seenTeamP.add(nm);
+                      const avgReal = Number(m.avg || m.median || 0);
+                      mergedRows.push({
+                        r: [bName, team, avgReal.toFixed(1)],
+                        rank: mergedRows.length + 1,
+                        avgNum: avgReal,
+                        tierObj: { tier: 4, label: 'BENCH', cls: 'bg-slate-800 text-amber-300 border-amber-500/30' }
+                      });
+                    }
                   }
                 });
 
@@ -8579,7 +8639,14 @@
     }
 
     function evalPropResult(player, propStr) {
-      const box = PREV_DAY_FINAL_BOX[String(player || '').toLowerCase()];
+      const _normBoxK = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b(jr|sr|ii|iii|iv)\.?\b/g, '').replace(/[^a-z0-9]/g, '');
+      const _rawLow = String(player || '').toLowerCase().trim();
+      let box = PREV_DAY_FINAL_BOX[_rawLow];
+      if (!box) {
+        const nk = _normBoxK(player);
+        const matchK = Object.keys(PREV_DAY_FINAL_BOX).find(k => _normBoxK(k) === nk);
+        if (matchK) box = PREV_DAY_FINAL_BOX[matchK];
+      }
       const key = `${player}__${propStr}`;
       const manual = liveSweatStats[key];
       const actual = (manual !== undefined && manual !== null && manual !== '') ? Number(manual) : computeBoxStatForProp(box, propStr);
@@ -9075,9 +9142,15 @@
           const fitScore = probQualBonus + regBonus + catLeaderBonus + consistencyBonus + (Math.min(streak, 6) * 5) + (l5HitNum * 0.40) + (sznHitNum * 0.25) + ((c.overProb || 0) * 0.5) + Math.min((c.mean || 0) * 0.4, 15);
 
           const catDisplay = fmtCat(c.cat);
-          const dkLine = (Math.floor(Number(c.overLine)) + 0.5).toFixed(1);
-          const sSlice = logs.slice(0, Math.max(streak, 1));
-          const sAvg = sSlice.length ? (sSlice.reduce((a, b) => a + b, 0) / sSlice.length).toFixed(1) : (c.mean || 0).toFixed(1);
+          const plat = (typeof state !== 'undefined' && state.platformMode) ? state.platformMode : 'dk';
+          const dkSnapObj = (plat === 'dk' && typeof snapToDraftKingsMilestone === 'function')
+            ? snapToDraftKingsMilestone(c.cat, c.overLine, c.mean, c.sd, 80, false)
+            : null;
+          const ppLine = (Math.floor(Number(c.overLine)) + 0.5).toFixed(1);
+          const dkLine = (plat === 'dk' && dkSnapObj && dkSnapObj.snapped)
+            ? dkSnapObj.label.replace(/^O/, '')
+            : ppLine;
+          const platPropTxt = plat === 'pp' ? `More ${ppLine} ${catDisplay}` : (plat === 'dk' ? `${dkLine} ${catDisplay}` : `${Number(c.overLine).toFixed(1)} ${catDisplay}`);
           const histFlr = sorted.length ? sorted[0] : Math.max(0, Math.round((c.mean || 0) - 1.4 * (c.sd || 1)));
           const compFlr = sorted.length >= 3 ? sorted[1] : histFlr;
           const ef = (typeof getCategoryEfficiencyMetric === 'function') ? getCategoryEfficiencyMetric(p.name, c.cat, p) : { label: 'TS%', val: '58.0%' };
@@ -9096,12 +9169,12 @@
             player: p.name,
             team,
             catKey: c.cat,
-            prop: `${dkLine} ${catDisplay}`,
+            prop: platPropTxt,
             l5: logs.length ? `${l5HitNum}%` : '--',
             szn: logs.length ? `${sznHitNum}%` : '--',
             l10: logs.length ? `${sznHitNum}%` : '--',
             avg: (c.mean || 0).toFixed(1),
-            strkShort: `${streak}G (${sAvg})`,
+            strkShort: `${streak}G`,
             effStr: `${ef.label} ${ef.val}`,
             medFlr: `${Number(med).toFixed(1)} / ${compFlr} / ${histFlr}`,
             h2h: h2hDisplay,
@@ -9121,6 +9194,8 @@
       });
 
       const sortPool = (a, b) =>
+        (((b.prob || 0) >= 80 ? 1 : 0) - ((a.prob || 0) >= 80 ? 1 : 0)) ||
+        (((b.streakCount || 0) >= 1 ? 1 : 0) - ((a.streakCount || 0) >= 1 ? 1 : 0)) ||
         (a.catFitRank - b.catFitRank) ||
         (a.top10Rank - b.top10Rank) ||
         (a.tierRank - b.tierRank) ||
@@ -9174,12 +9249,12 @@
         return picked;
       };
 
-      // 1. TSA Sheet Sweeper: 8 picks = 1 each of (PTS, REB, AST, 3PM) + 1 each of (P+R, P+A, A+R, PRA)
-      const sweeper = pickBalancedSheet(ALL_BALANCED_CATS, 1).slice(0, 8);
-      // 2. TSA Locks — 80%+ Club: 12 picks = 3 PTS + 3 REB + 3 AST + 3 3PM (NO combos)
-      const locks = pickBalancedSheet(SINGLE_CATS, 3).slice(0, 12);
-      // 3. TSA Combo Locks: 12 picks = 3 P+R + 3 P+A + 3 A+R + 3 PRA (Combos only)
-      const comboLocks = pickBalancedSheet(COMBO_CATS, 3).slice(0, 12);
+      // 1. TSA Sheet Sweeper: 5 picks = 1 each of core categories
+      const sweeper = pickBalancedSheet(ALL_BALANCED_CATS, 1).slice(0, 5);
+      // 2. TSA Locks — 80%+ Club: 10 picks = Singles only (NO combos)
+      const locks = pickBalancedSheet(SINGLE_CATS, 3).slice(0, 10);
+      // 3. TSA Combo Locks: 10 picks = Combos only (P+R, P+A, A+R, PRA)
+      const comboLocks = pickBalancedSheet(COMBO_CATS, 3).slice(0, 10);
 
       return { sweeper, locks, comboLocks };
     }
@@ -9231,10 +9306,18 @@
       }
 
       const tsaQ = (state.search || '').trim().toLowerCase();
-      const tsaMatch = (r) => r.prob >= tsaSheetState.minProb && (!tsaQ || (r.player || '').toLowerCase().includes(tsaQ) || (r.team || '').toLowerCase().includes(tsaQ) || (r.prop || '').toLowerCase().includes(tsaQ));
-      const sweeperRows = baseSweeper.slice(0, 8).filter(tsaMatch);
-      const locksRows = baseLocks.slice(0, 12).filter(tsaMatch);
-      const comboRows = baseCombo.slice(0, 12).filter(tsaMatch);
+      const _effMinProb = Math.max(tsaSheetState.minProb || 0, (typeof state !== 'undefined' && state.default80Enabled) ? (Number(state.threshold) || 80) : 0);
+      const _outSetSheet = (typeof getOutPlayersSet === 'function' && typeof getActiveGames === 'function') ? getOutPlayersSet(getActiveGames()) : new Set();
+      const _normSheetN = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+      const tsaMatch = (r) => {
+        if ((Number(r.prob) || 0) < _effMinProb) return false;
+        if (!tsaSheetState.resultCheckMode && _outSetSheet.has(_normSheetN(r.player))) return false;
+        if (!tsaQ) return true;
+        return (r.player || '').toLowerCase().includes(tsaQ) || (r.team || '').toLowerCase().includes(tsaQ) || (r.prop || '').toLowerCase().includes(tsaQ);
+      };
+      const sweeperRows = baseSweeper.filter(tsaMatch).slice(0, 5);
+      const locksRows = baseLocks.filter(tsaMatch).slice(0, 10);
+      const comboRows = baseCombo.filter(tsaMatch).slice(0, 10);
 
       const renderSweatCell = (r) => {
         const sw = getSweatStatus(r.player, r.prop);
@@ -10463,13 +10546,58 @@
           }
         });
 
+        const _stripPrefixQa = (s) => String(s || '').replace(/^(PG|SG|SF|PF|C|G|F)\s+/i, '').replace(/\s*\(GTD\)/i, '').trim();
+        const _normQa = (s) => _stripPrefixQa(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+        const _outSetQa = (typeof getOutPlayersSet === 'function') ? getOutPlayersSet(activeGames) : new Set();
+
+        activeGames.forEach(g => {
+          if (g.dkMl && g.dkSide && String(g.dkMl).trim() === String(g.dkSide).trim()) {
+            issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: g.matchup || 'game', msg: 'Spread value leaked into Moneyline (dkMl) slot' });
+          }
+          [['Away', g.awayStarters], ['Home', g.homeStarters]].forEach(([side, sStr]) => {
+            if (!sStr) return;
+            const rawList = String(sStr).split('|').map(x => x.trim()).filter(Boolean);
+            if (rawList.length > 5) {
+              issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: `${g.matchup} (${side})`, msg: `STARTING FIVE has ${rawList.length} players (> 5)` });
+            }
+            const seenS = new Set();
+            rawList.forEach(raw => {
+              const nk = _normQa(raw);
+              if (seenS.has(nk)) {
+                issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: `${g.matchup} (${side})`, msg: `Duplicate starter "${_stripPrefixQa(raw)}"` });
+              }
+              seenS.add(nk);
+              if (_outSetQa.has(nk)) {
+                issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: `${g.matchup} (${side})`, msg: `OUT player "${_stripPrefixQa(raw)}" listed in Starting Five` });
+              }
+            });
+          });
+        });
+
+        const _playerTeamsQa = {};
         activePlayers.forEach(p => {
           if (!p.name || String(p.name).includes('undefined')) {
             issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: p.team || 'unknown', msg: 'Player record missing name' });
           }
-          if (String(p.injuryStatus || '').toUpperCase() === 'OUT') {
+          if (String(p.injuryStatus || '').toUpperCase() === 'OUT' || _outSetQa.has(_normQa(p.name))) {
             issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: p.name, msg: 'OUT player leaked past Engine 1 Injury Firewall' });
           }
+          const pTeam = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const nk = _normQa(p.name);
+          if (nk && pTeam) {
+            if (_playerTeamsQa[nk] && _playerTeamsQa[nk] !== pTeam) {
+              issues.push({ severity: 'MED', sport: sp.toUpperCase(), target: p.name, msg: `Player assigned to multiple teams (${_playerTeamsQa[nk]} & ${pTeam})` });
+            }
+            _playerTeamsQa[nk] = pTeam;
+          }
+          (p.cats || []).forEach(c => {
+            if (Array.isArray(c.logs) && c.logs.length >= 5 && ['PTS', 'REB', 'AST'].includes(c.cat)) {
+              const uniq = new Set(c.logs);
+              if (uniq.size <= 1) {
+                issues.push({ severity: 'MED', sport: sp.toUpperCase(), target: `${p.name} (${c.cat})`, msg: `Flat/synthetic L10 log array [${c.logs.slice(0, 5).join(', ')}...]` });
+              }
+            }
+          });
         });
       });
 
@@ -11997,13 +12125,13 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
             const hay = `${a.headline || ''} ${a.description || ''}`.toLowerCase();
             return kw.some(k => hay.includes(k));
           }).slice(0, 4);
-          const showArts = matched.length ? matched : arts.slice(0, 3);
+          const showArts = matched;
           listEl.innerHTML = showArts.length ? showArts.map(a => `
             <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 p-2">
               <div class="font-semibold text-white">${a.headline || 'Update'}</div>
               ${a.description ? `<div class="text-[10px] text-slate-400 mt-0.5 line-clamp-2">${a.description}</div>` : ''}
             </div>
-          `).join('') : '<div class="text-slate-400">No recent breaking headlines for this matchup.</div>';
+          `).join('') : `<div class="text-slate-400">No recent ESPN wire headlines specifically mentioning ${awName || awAbbr} or ${hmName || hmAbbr}.</div>`;
         } catch (err) {
           listEl.innerHTML = '<div class="text-slate-400">Injury &amp; rotation checks synced above; live ESPN wire offline in preview.</div>';
         }
