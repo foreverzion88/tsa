@@ -619,7 +619,28 @@
     window.renderTsaLabWidget();
     try {
       const base = (typeof state !== 'undefined' && state.backendUrl ? state.backendUrl : (localStorage.getItem('tsa_odds_backend_url') || 'https://tsa-odds-backend.onrender.com')).replace(/\/+$/, '');
-      const url = `${base}/api/tsa/ask?q=${encodeURIComponent(q)}&sport=${encodeURIComponent(sp)}`;
+      let ctxStr = '';
+      try {
+        const qLow = q.toLowerCase();
+        const teams = typeof window.getTsaLeagueTeams === 'function' ? window.getTsaLeagueTeams(sp) : {};
+        const tmHit = Object.entries(teams).find(([, d]) => {
+          const fn = String(d.name || '').toLowerCase();
+          return fn && (qLow.includes(fn) || fn.split(' ').some(w => w.length > 3 && qLow.includes(w)));
+        });
+        if (tmHit) {
+          const [, d] = tmHit;
+          ctxStr += `${d.name}: Rec ${d.rec || '--'}, L10 ${d.l10 || '--'}, Home ${d.home || '--'}, Away ${d.away || '--'}, Off ${d.ortg || d.offEpa || d.xg || '--'}, Def ${d.drtg || d.defEpa || d.xga || '--'}, Net ${d.nrtg || d.toMargin || '--'}, PPG ${d.ppg || '--'}, OppPPG ${d.oppg || '--'}. `;
+        }
+        const pls = typeof getActivePlayers === 'function' ? getActivePlayers() : [];
+        const plHit = pls.find(pl => {
+          const nm = String(pl.name || '').toLowerCase();
+          return nm && (qLow.includes(nm) || nm.split(' ').some(w => w.length > 3 && qLow.includes(w)));
+        });
+        if (plHit && Array.isArray(plHit.cats)) {
+          ctxStr += `${plHit.name} (${plHit.matchup}): ` + plHit.cats.slice(0, 6).map(c => `${c.cat} avg ${c.mean} [L10: ${(c.logs || []).slice(0, 10).join(',')}]`).join('; ');
+        }
+      } catch (_) {}
+      const url = `${base}/api/tsa/ask?q=${encodeURIComponent(q)}&sport=${encodeURIComponent(sp)}${ctxStr ? `&ctx=${encodeURIComponent(ctxStr.slice(0, 900))}` : ''}`;
       const res = await fetch(url);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
