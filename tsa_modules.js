@@ -675,20 +675,52 @@
           <div class="rounded-xl border border-cyan-500/30 bg-slate-950/80 p-4 text-xs text-cyan-300 font-semibold animate-pulse">Querying TSA Lab live stat stack...</div>
         ` : _labError ? `
           <div class="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">${_labError}</div>
-        ` : _labResult ? `
+        ` : _labResult ? (() => {
+          const chips = Array.isArray(_labResult.highlights) && _labResult.highlights.length
+            ? _labResult.highlights
+            : (Array.isArray(_labResult.keyStats) ? _labResult.keyStats : []);
+          let ansText = String(_labResult.answer || _labResult.summary || '').trim();
+          let extraChips = [];
+          if (!ansText) {
+            const teams = typeof window.getTsaLeagueTeams === 'function' ? window.getTsaLeagueTeams(_labSport) : {};
+            const qLow = String(_labQuery || '').toLowerCase();
+            const matchEntry = Object.entries(teams).find(([code, d]) => {
+              const fn = String(d.name || '').toLowerCase();
+              return (fn && qLow.includes(fn)) || (fn && fn.split(' ').some(w => w.length > 3 && qLow.includes(w)));
+            });
+            if (matchEntry) {
+              const [cCode, d] = matchEntry;
+              const fn = d.name || cCode;
+              if (_labSport === 'nfl' || _labSport === 'cfb') {
+                ansText = `${fn} (${d.rec || 'Active'}) — Off EPA: ${d.offEpa || '--'}, Def EPA: ${d.defEpa || '--'}, Scoring: ${d.ppg || '--'} PPG / ${d.oppg || '--'} Opp PPG. L10: ${d.l10 || '--'} (Home ${d.home || '--'} • Away ${d.away || '--'}).`;
+                extraChips = [`Off EPA: ${d.offEpa || '--'}`, `Def EPA: ${d.defEpa || '--'}`, `3rd Down: ${d.thirdDown || '--'}`, `Red Zone: ${d.redZone || '--'}`];
+              } else if (_labSport === 'soccer') {
+                ansText = `${fn} (${d.rec || 'Active'}) — ${d.xg || '--'} created vs ${d.xga || '--'} conceded, ${d.poss || '--'} possession, ${d.cleanSheets || '--'} clean sheets. L10: ${d.l10 || '--'}.`;
+                extraChips = [d.xg || '', d.xga || '', `Possession: ${d.poss || '--'}`, `SoT: ${d.sot || '--'}`].filter(Boolean);
+              } else {
+                ansText = `${fn} (${d.rec || 'Active'}) — OffRtg: ${d.ortg || '--'}, DefRtg: ${d.drtg || '--'}, NetRtg: ${d.nrtg || '--'}, Scoring: ${d.ppg || '--'} PPG / ${d.oppg || '--'} Opp PPG. L10: ${d.l10 || '--'}.`;
+                extraChips = [`OffRtg: ${d.ortg || '--'}`, `DefRtg: ${d.drtg || '--'}`, `NetRtg: ${d.nrtg || '--'}`, `L10: ${d.l10 || '--'}`];
+              }
+            } else {
+              ansText = `Live ${_labSport.toUpperCase()} data checked for "${_labQuery}". Try naming a specific team or player for full rating splits.`;
+            }
+          }
+          const finalChips = chips.length ? chips : extraChips;
+          return `
           <div class="rounded-xl border border-emerald-500/35 bg-slate-950/90 p-4 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
               <div class="text-xs font-extrabold text-emerald-300">${_labResult.headline || _labResult.query || _labQuery}</div>
               <span class="rounded bg-slate-900 border border-slate-700 px-2 py-0.5 text-[10px] font-semibold text-slate-400">TSA Lab &bull; Live 5-Source Engine</span>
             </div>
-            <div class="text-xs text-slate-200 leading-relaxed whitespace-pre-line">${_labResult.answer || _labResult.summary || JSON.stringify(_labResult)}</div>
-            ${Array.isArray(_labResult.highlights) && _labResult.highlights.length ? `
+            <div class="text-xs text-slate-200 leading-relaxed whitespace-pre-line">${ansText}</div>
+            ${finalChips.length ? `
               <div class="flex flex-wrap gap-2 pt-1">
-                ${_labResult.highlights.map(h => `<span class="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-bold text-cyan-200">${h}</span>`).join('')}
+                ${finalChips.map(h => `<span class="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-bold text-cyan-200">${h}</span>`).join('')}
               </div>
             ` : ''}
           </div>
-        ` : ''}
+          `;
+        })() : ''}
       </div>
     `;
 

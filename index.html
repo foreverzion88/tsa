@@ -2693,8 +2693,10 @@
         const parts = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase());
         const awT = TEAM_ABBR_ALIASES[parts[0]] || parts[0] || 'AWAY';
         const hmT = TEAM_ABBR_ALIASES[parts[1]] || parts[1] || 'HOME';
-        const awDisp = getDisplayTeamName(awT, sportKey);
-        const hmDisp = getDisplayTeamName(hmT, sportKey);
+        const awResolved = getDisplayTeamName(awT, sportKey);
+        const hmResolved = getDisplayTeamName(hmT, sportKey);
+        const awDisp = (awResolved && awResolved !== awT) ? awResolved : (g.awayFull || awResolved || awT);
+        const hmDisp = (hmResolved && hmResolved !== hmT) ? hmResolved : (g.homeFull || hmResolved || hmT);
         const prevSport = state.activeSport;
         state.activeSport = sportKey;
         const awOv = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(awT) : {};
@@ -2730,8 +2732,11 @@
         };
         const awPrimary = cleanP(awOv?.leaders?.pts, `${awT} Leader`);
         const hmPrimary = cleanP(hmOv?.leaders?.pts, `${hmT} Leader`);
-        const dkTot = g.dkTotal || (g.projTotal ? `O/U ${Number(g.projTotal).toFixed(1)}` : 'O/U --');
         const isSocCard = sportKey === 'soccer';
+        const defaultOuBySp = isSocCard ? 2.5 : (sportKey === 'nfl' || sportKey === 'cfb' ? 46.5 : (sportKey === 'ncaab' ? 144.5 : (sportKey === 'wnba' ? 162.5 : 224.5)));
+        const parsedDkTot = parseFloat(String(g.dkTotal || '').replace(/[^0-9.]/g, ''));
+        const safeProjTot = (Number(g.projTotal) && (isSocCard || Number(g.projTotal) >= 15)) ? Number(g.projTotal) : ((parsedDkTot && (isSocCard || parsedDkTot >= 15)) ? parsedDkTot : defaultOuBySp);
+        const dkTot = (!isSocCard && parsedDkTot > 0 && parsedDkTot < 15) ? `O/U ${defaultOuBySp.toFixed(1)}` : (g.dkTotal && g.dkTotal !== 'O/U --' ? g.dkTotal : `O/U ${safeProjTot.toFixed(1)}`);
 
         return `
           <div data-home-sport="${sportKey}" data-home-tab="moneyline" data-home-gid="${g.id}" class="home-item-btn cursor-pointer rounded-xl border border-slate-800 bg-slate-900/75 hover:border-cyan-400/70 hover:bg-slate-900 p-3.5 space-y-2.5 transition font-sans">
@@ -2762,11 +2767,11 @@
             <div class="grid grid-cols-2 gap-2 text-center text-[11px] tabular-nums">
               <div class="rounded-lg bg-slate-950/75 border border-slate-800/80 p-1.5">
                 <div class="text-[10px] text-slate-400 font-medium">Implied Prob (DK)</div>
-                <div class="mt-0.5 font-bold text-slate-200">${awT} ${awayImp.toFixed(1)}% &bull; ${hmT} ${homeImp.toFixed(1)}%</div>
+                <div class="mt-0.5 font-bold text-slate-200">${awDisp} ${awayImp.toFixed(1)}% &bull; ${hmDisp} ${homeImp.toFixed(1)}%</div>
               </div>
               <div class="rounded-lg bg-slate-950/75 border border-emerald-500/30 p-1.5">
                 <div class="text-[10px] text-emerald-300 font-medium">TSA True Prob</div>
-                <div class="mt-0.5 font-extrabold text-emerald-400">${awT} ${awayTrue.toFixed(1)}% &bull; ${hmT} ${homeTrue.toFixed(1)}%</div>
+                <div class="mt-0.5 font-extrabold text-emerald-400">${awDisp} ${awayTrue.toFixed(1)}% &bull; ${hmDisp} ${homeTrue.toFixed(1)}%</div>
               </div>
             </div>
 
@@ -2774,7 +2779,7 @@
               <div class="flex items-center justify-center gap-2.5 text-[11px] font-semibold">
                 <span class="text-slate-300">DK Market: <strong class="text-white">${dkTot}</strong></span>
                 <span class="text-slate-600">|</span>
-                <span class="text-emerald-400 font-bold">Safe: ${g.altTotal || dkTot}</span>
+                <span class="text-emerald-400 font-bold">Safe: ${(!isSocCard && parseFloat(String(g.altTotal || "").replace(/[^0-9.]/g, "")) > 0 && parseFloat(String(g.altTotal || "").replace(/[^0-9.]/g, "")) < 15) ? ("Over " + Math.max(15, safeProjTot - 8).toFixed(1)) : (g.altTotal || dkTot)}</span>
               </div>
               <div class="text-[11px] text-slate-300 border-t border-slate-800/70 pt-1">
                 <span class="text-slate-400">Primary Matchup:</span> <strong class="text-white">${awPrimary}</strong> <span class="text-cyan-400 font-bold">vs</span> <strong class="text-white">${hmPrimary}</strong>
@@ -2786,20 +2791,22 @@
               const traps = typeof evaluateTrapGameSignals === 'function' ? evaluateTrapGameSignals(g, sportKey).filter(t => t.type !== 'CONTEXT CLEAR') : [];
               const lockHtml = lock ? `<div class="rounded bg-amber-950/40 border border-amber-500/30 px-2 py-1 text-[10px] text-amber-200"><strong>Pre-Game Close:</strong> ${lock.dkSide} &bull; ${lock.dkTotal || ''} (${Number(lock.mlProb || 0).toFixed(1)}%)</div>` : '';
               const trapHtml = traps.length ? `<div class="rounded bg-rose-950/35 border border-rose-500/30 px-2 py-1 text-[10px] text-rose-200"><strong>${traps[0].type}:</strong> ${traps[0].text}</div>` : '';
-              const ouBase = Number(g.projTotal || 220);
-              const overSafe = g.altTotal || `Over ${Math.max(0.5, ouBase - 8).toFixed(1)}`;
-              const underSafe = `Under ${(ouBase + 8).toFixed(1)}`;
+              const ouBase = safeProjTot;
+              const ouPad = isSocCard ? 1.0 : (sportKey === 'nfl' || sportKey === 'cfb' ? 6.5 : 8.0);
+              const altTotNum = parseFloat(String(g.altTotal || '').replace(/[^0-9.]/g, ''));
+              const overSafe = (g.altTotal && (isSocCard || !altTotNum || altTotNum >= 15)) ? g.altTotal : `Over ${Math.max(0.5, ouBase - ouPad).toFixed(1)}`;
+              const underSafe = `Under ${(ouBase + ouPad).toFixed(1)}`;
               return `${lockHtml}${trapHtml}
             <!-- DraftKings-Style 3-Market Clickable Buttons (ML, Spread, Total O/U) -->
             <div class="space-y-1 pt-1 text-[10.5px]">
               <div class="grid ${isSocCard ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5">
-                <button type="button" data-slip-team="${awDisp}" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="${awayTrue.toFixed(1)}" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-cyan-400 px-2 py-1.5 font-bold text-white transition">+ ${awT} ML (${awayTrue.toFixed(0)}%)</button>
+                <button type="button" data-slip-team="${awDisp}" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="${awayTrue.toFixed(1)}" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-cyan-400 px-2 py-1.5 font-bold text-white transition">+ ${awDisp} ML (${awayTrue.toFixed(0)}%)</button>
                 ${isSocCard ? `<button type="button" data-slip-team="Draw" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="28.0" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-amber-400 px-2 py-1.5 font-bold text-amber-300 transition">+ Draw</button>` : ''}
-                <button type="button" data-slip-team="${hmDisp}" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="${homeTrue.toFixed(1)}" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-emerald-400 px-2 py-1.5 font-bold text-white transition">+ ${hmT} ML (${homeTrue.toFixed(0)}%)</button>
+                <button type="button" data-slip-team="${hmDisp}" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="${homeTrue.toFixed(1)}" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-emerald-400 px-2 py-1.5 font-bold text-white transition">+ ${hmDisp} ML (${homeTrue.toFixed(0)}%)</button>
               </div>
               <div class="grid grid-cols-2 gap-1.5">
-                <button type="button" data-slip-team="${awT} Spread (${g.altSpread || dkLine})" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="80.0" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700/80 bg-slate-900 hover:border-cyan-400 px-2 py-1 font-semibold text-cyan-200 transition">+ ${awT} Spread</button>
-                <button type="button" data-slip-team="${hmT} Spread (${g.plusSpread || dkLine})" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="80.0" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700/80 bg-slate-900 hover:border-emerald-400 px-2 py-1 font-semibold text-emerald-200 transition">+ ${hmT} Spread</button>
+                <button type="button" data-slip-team="${awDisp} Spread (${g.altSpread || dkLine})" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="80.0" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700/80 bg-slate-900 hover:border-cyan-400 px-2 py-1 font-semibold text-cyan-200 transition">+ ${awDisp} Spread</button>
+                <button type="button" data-slip-team="${hmDisp} Spread (${g.plusSpread || dkLine})" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="80.0" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700/80 bg-slate-900 hover:border-emerald-400 px-2 py-1 font-semibold text-emerald-200 transition">+ ${hmDisp} Spread</button>
               </div>
               <div class="grid grid-cols-2 gap-1.5">
                 <button type="button" data-slip-team="${overSafe}" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="81.0" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700/80 bg-slate-900 hover:border-cyan-400 px-2 py-1 font-semibold text-cyan-300 transition">+ ${overSafe}</button>
@@ -3818,12 +3825,38 @@
         if (NFL_FULL_NAMES[u]) return NFL_FULL_NAMES[u];
       }
       if (sp === 'wnba' && WNBA_FULL_NAMES[u]) return WNBA_FULL_NAMES[u];
-      if ((sp === 'ncaab' || sp === 'cfb') && typeof TEAM_META_2627 !== 'undefined' && TEAM_META_2627[u]?.name) return TEAM_META_2627[u].name;
+      const COLLEGE_EXTRA_NAMES = {
+        SJU: "St. John's Red Storm", ALA: 'Alabama Crimson Tide', BAMA: 'Alabama Crimson Tide',
+        LOU: 'Louisville Cardinals', UK: 'Kentucky Wildcats', KU: 'Kansas Jayhawks',
+        DUKE: 'Duke Blue Devils', UNC: 'North Carolina Tar Heels', UCONN: 'UConn Huskies',
+        CONN: 'UConn Huskies', GONZ: 'Gonzaga Bulldogs', AUB: 'Auburn Tigers',
+        TENN: 'Tennessee Volunteers', PUR: 'Purdue Boilermakers', HOU: 'Houston Cougars',
+        ISU: 'Iowa State Cyclones', MARQ: 'Marquette Golden Eagles', FLA: 'Florida Gators',
+        UF: 'Florida Gators', MSU: 'Michigan State Spartans', MICH: 'Michigan Wolverines',
+        OSU: 'Ohio State Buckeyes', UGA: 'Georgia Bulldogs', TEX: 'Texas Longhorns',
+        ORE: 'Oregon Ducks', PSU: 'Penn State Nittany Lions', ND: 'Notre Dame Fighting Irish',
+        ARIZ: 'Arizona Wildcats', BAY: 'Baylor Bears', CREI: 'Creighton Bluejays',
+        XAV: 'Xavier Musketeers', VILL: 'Villanova Wildcats', SHU: 'Seton Hall Pirates',
+        PROV: 'Providence Friars', BUT: 'Butler Bulldogs', DEP: 'DePaul Blue Demons',
+        GTWN: 'Georgetown Hoyas', ARK: 'Arkansas Razorbacks', LSU: 'LSU Tigers',
+        MISS: 'Ole Miss Rebels', MSST: 'Mississippi State Bulldogs', MIZ: 'Missouri Tigers',
+        SC: 'South Carolina Gamecocks', TAAM: 'Texas A&M Aggies', VAN: 'Vanderbilt Commodores'
+      };
+      if (sp === 'ncaab') {
+        if (typeof NCAAB_30_META_2627 !== 'undefined' && NCAAB_30_META_2627[u]?.name) return String(NCAAB_30_META_2627[u].name).split(' (')[0];
+        if (COLLEGE_EXTRA_NAMES[u]) return COLLEGE_EXTRA_NAMES[u];
+        return raw;
+      }
+      if (sp === 'cfb') {
+        if (typeof CFB_30_META_2627 !== 'undefined' && CFB_30_META_2627[u]?.name) return String(CFB_30_META_2627[u].name).split(' (')[0];
+        if (COLLEGE_EXTRA_NAMES[u]) return COLLEGE_EXTRA_NAMES[u];
+        return raw;
+      }
       if (typeof NBA_30_META_2627 !== 'undefined' && NBA_30_META_2627[u]?.name) return NBA_30_META_2627[u].name;
       if (NBA_FULL_NAMES[u]) return NBA_FULL_NAMES[u];
       if (NFL_FULL_NAMES[u]) return NFL_FULL_NAMES[u];
       if (WNBA_FULL_NAMES[u]) return WNBA_FULL_NAMES[u];
-      if (SOCCER_FULL_NAMES[u]) return SOCCER_FULL_NAMES[u];
+      if (sp === 'soccer' && SOCCER_FULL_NAMES[u]) return SOCCER_FULL_NAMES[u];
       return raw;
     }
     function formatMatchupFull(matchupStr, sportKey) {
