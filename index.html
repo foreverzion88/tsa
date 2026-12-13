@@ -11036,6 +11036,15 @@
     let tsaAdminYtChannels = [];
     try { tsaAdminYtChannels = JSON.parse(localStorage.getItem('tsa_yt_channels') || '[]'); } catch(_) {}
     if (!Array.isArray(tsaAdminYtChannels) || !tsaAdminYtChannels.length) tsaAdminYtChannels = [...DEFAULT_TSA_YT_CHANNELS];
+    try {
+      if (localStorage.getItem('tsa_yt_channels_v34') !== '1') {
+        const merged = [...tsaAdminYtChannels];
+        DEFAULT_TSA_YT_CHANNELS.forEach(ch => { if (!merged.includes(ch)) merged.push(ch); });
+        tsaAdminYtChannels = merged;
+        localStorage.setItem('tsa_yt_channels', JSON.stringify(tsaAdminYtChannels));
+        localStorage.setItem('tsa_yt_channels_v34', '1');
+      }
+    } catch(_) {}
     let tsaYtSportFilter = 'ALL';
     let tsaYtMktFilter = 'ALL';
     let tsaAdminYtState = { loading: false, data: null, error: null };
@@ -11324,7 +11333,11 @@
               </div>
             ` : `
               <div class="text-xs font-semibold text-amber-300">${b.error || 'Click "Ping Render Backend" to connect.'}</div>
-              <div class="text-[11px] text-slate-400">Set <code class="text-amber-300">TSA_ADMIN_KEY</code> in Render Environment Variables to unlock remote metrics.</div>
+              <div class="text-[11px] text-slate-400">Enter your Render <code class="text-amber-300">TSA_ADMIN_KEY</code> to unlock remote metrics:</div>
+              <div class="flex items-center gap-1.5 pt-1">
+                <input id="inlineAdminKeyInp" type="password" placeholder="Paste TSA_ADMIN_KEY..." class="flex-1 min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white focus:border-cyan-400 focus:outline-none" />
+                <button type="button" onclick="const v=(document.getElementById('inlineAdminKeyInp')?.value||'').trim(); if(v){ tsaAdminKeySession=v; try{sessionStorage.setItem('tsa_admin_key',v);}catch(_){} if(typeof pingAdminBackend==='function'){pingAdminBackend();} else if(typeof checkRenderBackendStatus==='function'){checkRenderBackendStatus();} }" class="rounded-lg bg-cyan-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-cyan-500 transition shrink-0">Connect</button>
+              </div>
             `}
           </div>
 
@@ -11463,7 +11476,10 @@
               <h3 class="text-lg font-extrabold text-white">TSA Robotics &bull; YouTube Channel Picks &amp; Consensus Bot (#7)</h3>
               <p class="text-[11px] text-slate-400">100% independent channel picks &amp; unanimous consensus, with a separate column cross-checked against TSA Game Read.</p>
             </div>
-            <button id="adminRunYtBtn" type="button" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500 transition">Scan YouTube Channels</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="tsaAdminYtChannels=[...DEFAULT_TSA_YT_CHANNELS]; saveAdminYtChannels(); renderAdminDashboard();" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition">Reset 34 Defaults</button>
+              <button id="adminRunYtBtn" type="button" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500 transition">Scan YouTube Channels</button>
+            </div>
           </div>
 
           <form id="adminYtAddForm" class="flex flex-wrap items-center gap-2">
@@ -11509,10 +11525,10 @@
               <div class="space-y-4 pt-1">
                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
                   <div class="flex flex-wrap items-center gap-1">
-                    ${spOpts.map(sp => `<button type="button" onclick="tsaYtSportFilter='${sp}'; renderAdminPage();" class="rounded-md px-2.5 py-1 text-[11px] font-bold transition ${tsaYtSportFilter === sp ? 'bg-cyan-600 text-white' : 'bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800'}">${sp}</button>`).join('')}
+                    ${spOpts.map(sp => `<button type="button" onclick="tsaYtSportFilter='${sp}'; renderAdminDashboard();" class="rounded-md px-2.5 py-1 text-[11px] font-bold transition ${tsaYtSportFilter === sp ? 'bg-cyan-600 text-white' : 'bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800'}">${sp}</button>`).join('')}
                   </div>
                   <div class="flex flex-wrap items-center gap-1">
-                    ${mkOpts.map(([k, lbl]) => `<button type="button" onclick="tsaYtMktFilter='${k}'; renderAdminPage();" class="rounded-md px-2.5 py-1 text-[11px] font-bold transition ${tsaYtMktFilter === k ? 'bg-emerald-600 text-white' : 'bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800'}">${lbl}</button>`).join('')}
+                    ${mkOpts.map(([k, lbl]) => `<button type="button" onclick="tsaYtMktFilter='${k}'; renderAdminDashboard();" class="rounded-md px-2.5 py-1 text-[11px] font-bold transition ${tsaYtMktFilter === k ? 'bg-emerald-600 text-white' : 'bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800'}">${lbl}</button>`).join('')}
                   </div>
                 </div>
 
