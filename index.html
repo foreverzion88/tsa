@@ -766,7 +766,7 @@
             <h3 id="tpTitle" class="text-lg sm:text-xl font-extrabold text-white">Team Prop Page</h3>
             <span id="tpWinBadge" class="rounded-full border px-2.5 py-0.5 text-xs font-bold">PROJECTED WINNER</span>
           </div>
-          <p id="tpSubtitle" class="text-xs text-slate-400 mt-1">Starting Five, Bench Rotation &amp; All Player Prop Categories</p>
+          <p id="tpSubtitle" class="text-xs text-slate-400 mt-1">Active Starters, Bench Rotation &amp; All Player Prop Categories</p>
         </div>
         <button id="closeTeamPropBtn" type="button" class="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
           <i data-lucide="x" class="h-4 w-4"></i>
@@ -3025,6 +3025,12 @@
       return { mismatch, edge };
     }
 
+    function getStartersLabel(sport, shortForm = false) {
+      const sp = String(sport || (typeof state !== 'undefined' ? state.activeSport : '') || '').toLowerCase();
+      if (['nfl', 'cfb', 'soccer'].includes(sp)) return 'ACTIVE STARTERS';
+      return shortForm ? 'Starting 5' : 'Starting Five';
+    }
+
     function openTeamPropModal(teamCode, matchupStr) {
       const modal = document.getElementById('teamPropModal');
       if (!modal) return;
@@ -3049,8 +3055,8 @@
       document.getElementById('tpRotationBox').innerHTML = `
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           <div class="space-y-1">
-            <div class="text-[11px] font-bold text-cyan-300 uppercase tracking-wider">${team} Starting Five &amp; Bench Rotation</div>
-            ${starters ? `<div><span class="font-semibold text-white">Starting 5:</span> <span class="text-slate-200">${starters}</span></div>` : '<div class="text-slate-400">Starting 5 not listed.</div>'}
+            <div class="text-[11px] font-bold text-cyan-300 uppercase tracking-wider">${team} ${getStartersLabel(state.activeSport)} &amp; Bench Rotation</div>
+            ${starters ? `<div><span class="font-semibold text-white">${getStartersLabel(state.activeSport, true)}:</span> <span class="text-slate-200">${starters}</span></div>` : `<div class="text-slate-400">${getStartersLabel(state.activeSport, true)} not listed.</div>`}
             ${bench ? `<div><span class="font-semibold text-amber-300">Bench:</span> <span class="text-slate-300">${bench}</span></div>` : ''}
           </div>
           <div class="space-y-1">
@@ -6190,10 +6196,10 @@
           </div>
 
           <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-5 space-y-3 text-sm leading-relaxed">
-            <div class="text-xs font-bold uppercase tracking-wider text-emerald-400 pb-1 border-b border-slate-800/80">Verified Active Starting Five &amp; Primary Rotations Passed Downstream</div>
-            <div><strong class="text-emerald-400">- ${awayTeam} (Away) Verified Starting Five (PG, SG, SF, PF, C):</strong> <span class="text-slate-100">${g.awayStarters || awayIn}</span></div>
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-400 pb-1 border-b border-slate-800/80">Verified ${getStartersLabel(state.activeSport)} &amp; Primary Rotations Passed Downstream</div>
+            <div><strong class="text-emerald-400">- ${awayTeam} (Away) Verified ${getStartersLabel(state.activeSport)}:</strong> <span class="text-slate-100">${g.awayStarters || awayIn}</span></div>
             <div><strong class="text-cyan-300">- ${awayTeam} (Away) Active Bench Pool:</strong> <span class="text-slate-200">${g.awayBench || 'Active bench rotation verified'}</span></div>
-            <div><strong class="text-emerald-400">- ${homeTeam} (Home) Verified Starting Five (PG, SG, SF, PF, C):</strong> <span class="text-slate-100">${g.homeStarters || homeIn}</span></div>
+            <div><strong class="text-emerald-400">- ${homeTeam} (Home) Verified ${getStartersLabel(state.activeSport)}:</strong> <span class="text-slate-100">${g.homeStarters || homeIn}</span></div>
             <div><strong class="text-cyan-300">- ${homeTeam} (Home) Active Bench Pool:</strong> <span class="text-slate-200">${g.homeBench || 'Active bench rotation verified'}</span></div>
           </div>
         </div>
@@ -7314,7 +7320,7 @@
             <span class="font-bold text-white">${teamRotationMeta.team} &bull; ${teamRotationMeta.matchup} (${teamRotationMeta.sCount} Starters + ${teamRotationMeta.bCount} Bench)</span>
             <span class="rounded-full border px-2 py-0.5 text-[9px] font-bold ${teamRotationMeta.isWin ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-slate-700 bg-slate-800 text-slate-300'}">${teamRotationMeta.isWin ? 'PROJ WINNER' : 'OPP'}</span>
           </div>
-          ${teamRotationMeta.startersStr ? `<div><span class="font-semibold text-cyan-300">Starting 5:</span> <span class="text-slate-200">${teamRotationMeta.startersStr}</span></div>` : ''}
+          ${teamRotationMeta.startersStr ? `<div><span class="font-semibold text-cyan-300">${getStartersLabel(state.activeSport, true)}:</span> <span class="text-slate-200">${teamRotationMeta.startersStr}</span></div>` : ''}
           ${teamRotationMeta.benchStr ? `<div><span class="font-semibold text-amber-300">Bench Rotation:</span> <span class="text-slate-300">${teamRotationMeta.benchStr}</span></div>` : ''}
         </div>
       ` : '';
@@ -7395,7 +7401,7 @@
                   return `
                     ${s5Rows.length ? `
                       <tr class="bg-emerald-950/35">
-                        <td colspan="${tMode !== 'top20' ? 11 : 10}" class="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">Active Starting Five (${s5Rows.length} Props)</td>
+                        <td colspan="${tMode !== 'top20' ? 11 : 10}" class="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">${getStartersLabel(state.activeSport)} (${s5Rows.length} Props)</td>
                       </tr>
                       ${s5Rows.map(renderPtRow).join('')}
                     ` : ''}
@@ -7652,7 +7658,7 @@
           if (!cards.length) return '';
           return `
             <div class="space-y-1">
-              <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-300">${mg.matchup} Starting Five &amp; Bench Rotation</div>
+              <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-300">${mg.matchup} ${getStartersLabel(state.activeSport)} &amp; Bench Rotation</div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-1.5">${cards.join('')}</div>
             </div>
           `;
@@ -8825,7 +8831,7 @@
                         <tbody class="divide-y divide-slate-800/50">
                           ${s5Rows.length ? `
                             <tr class="bg-emerald-950/35">
-                              <td colspan="${vMode !== 'top20' ? 10 : 9}" class="px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider text-emerald-300">Starting Five (${s5Rows.length})</td>
+                              <td colspan="${vMode !== 'top20' ? 10 : 9}" class="px-2 py-1 text-[9px] font-extrabold uppercase tracking-wider text-emerald-300">${getStartersLabel(state.activeSport)} (${s5Rows.length})</td>
                             </tr>
                             ${renderTableRows(s5Rows, cat.key)}
                           ` : ''}
@@ -8852,7 +8858,7 @@
                     <span class="rounded-full border px-2 py-0.5 text-[9px] font-bold ${isWin ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-slate-700 bg-slate-800 text-slate-300'}">${isWin ? 'PROJ WINNER' : 'OPP'}</span>
                   </div>
                   <div class="rounded border border-slate-800 bg-slate-900/60 p-2 text-[10px] space-y-1">
-                    ${starters ? `<div><span class="font-semibold text-cyan-300">Starting 5:</span> <span class="text-slate-200">${starters}</span></div>` : ''}
+                    ${starters ? `<div><span class="font-semibold text-cyan-300">${getStartersLabel(state.activeSport, true)}:</span> <span class="text-slate-200">${starters}</span></div>` : ''}
                     ${bench ? `<div><span class="font-semibold text-amber-300">Bench Rotation:</span> <span class="text-slate-300">${bench}</span></div>` : ''}
                   </div>
                   ${teamCatsHtml || '<div class="text-[10px] text-slate-500">No active category rows for this team.</div>'}
@@ -10990,7 +10996,7 @@
               }
               seenS.add(nk);
               if (_outSetQa.has(nk)) {
-                issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: `${g.matchup} (${side})`, msg: `OUT player "${_stripPrefixQa(raw)}" listed in Starting Five` });
+                issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: `${g.matchup} (${side})`, msg: `OUT player "${_stripPrefixQa(raw)}" listed in ${getStartersLabel(sp)}` });
               }
             });
           });
@@ -11032,17 +11038,28 @@
       renderAdminDashboard();
     }
 
-    const DEFAULT_TSA_YT_CHANNELS = ['Stump The Spread', "Doc's Sports", 'Craig Trapp', 'Indian Cowboy', 'Guy Boston Sports', 'Cash Out Picks Sports', 'Pick Dawgz', 'The Lock Talk', 'Kyle Kirms', 'JNBA Jam Session', 'OBDTHANGTV', 'Straight Fire Picks', 'Straight Betting', 'SportsLine', 'NBA Gambling Podcast', 'CBS Sports Against The Spread', 'Calling Our Shot', 'Pickswise', 'The Action Network', 'WagerTalk TV', 'OddsJam', 'JuJu FTBL', 'Expert Football Betting', 'The Full 90', 'Esso 99', 'HRVIZAK', 'The Plus Money Pod', 'Dead Ball TV', 'JSM44_', 'AMENYAH', 'NFL on CBS', 'CBS Sports', 'CBS Sports College Football', 'Cover 3 Podcast'];
+    const DEFAULT_TSA_YT_CHANNELS = ['Stump The Spread', "Doc's Sports", 'Craig Trapp', 'Indian Cowboy', 'Guy Boston Sports', 'Cash Out Picks Sports', 'Pick Dawgz', 'The Lock Talk', 'Kyle Kirms', 'JNBA Jam Session|NBA', 'OBDTHANGTV', 'Straight Fire Picks', 'Straight Betting', 'SportsLine', 'NBA Gambling Podcast|NBA', 'CBS Sports Against The Spread', 'Calling Our Shot', 'Pickswise', 'The Action Network', 'WagerTalk TV', 'OddsJam', 'JuJu FTBL|NFL', 'Expert Football Betting|NFL', 'The Full 90|SOCCER', 'Esso 99|SOCCER', 'HRVIZAK|SOCCER', 'The Plus Money Pod', 'Dead Ball TV|SOCCER', 'JSM44_', 'AMENYAH', 'NFL on CBS|NFL', 'CBS Sports', 'CBS Sports College Football|CFB', 'Cover 3 Podcast|CFB'];
     let tsaAdminYtChannels = [];
     try { tsaAdminYtChannels = JSON.parse(localStorage.getItem('tsa_yt_channels') || '[]'); } catch(_) {}
     if (!Array.isArray(tsaAdminYtChannels) || !tsaAdminYtChannels.length) tsaAdminYtChannels = [...DEFAULT_TSA_YT_CHANNELS];
     try {
-      if (localStorage.getItem('tsa_yt_channels_v34') !== '1') {
-        const merged = [...tsaAdminYtChannels];
-        DEFAULT_TSA_YT_CHANNELS.forEach(ch => { if (!merged.includes(ch)) merged.push(ch); });
+      if (localStorage.getItem('tsa_yt_channels_v40') !== '1') {
+        const taggedMap = {};
+        DEFAULT_TSA_YT_CHANNELS.forEach(ch => {
+          const base = ch.split('|')[0].trim().toLowerCase();
+          taggedMap[base] = ch;
+        });
+        const merged = tsaAdminYtChannels.map(ch => {
+          const base = String(ch || '').split('|')[0].trim().toLowerCase();
+          return (!String(ch).includes('|') && taggedMap[base]) ? taggedMap[base] : ch;
+        });
+        DEFAULT_TSA_YT_CHANNELS.forEach(ch => {
+          const base = ch.split('|')[0].trim().toLowerCase();
+          if (!merged.some(m => String(m || '').split('|')[0].trim().toLowerCase() === base)) merged.push(ch);
+        });
         tsaAdminYtChannels = merged;
         localStorage.setItem('tsa_yt_channels', JSON.stringify(tsaAdminYtChannels));
-        localStorage.setItem('tsa_yt_channels_v34', '1');
+        localStorage.setItem('tsa_yt_channels_v40', '1');
       }
     } catch(_) {}
     let tsaYtSportFilter = 'ALL';
@@ -11053,35 +11070,53 @@
       try { localStorage.setItem('tsa_yt_channels', JSON.stringify(tsaAdminYtChannels)); } catch(_) {}
     }
 
+    function channelMatchesYtSportTag(rawSpec, sportFilter) {
+      const sp = String(sportFilter || 'ALL').toUpperCase();
+      if (sp === 'ALL') return true;
+      const parts = String(rawSpec || '').split('|').slice(1).map(s => s.trim().toUpperCase()).filter(Boolean);
+      const sportAlias = { NFL: 'NFL', NBA: 'NBA', NCAAB: 'NCAAB', CBB: 'NCAAB', CFB: 'CFB', NCAAF: 'CFB', WNBA: 'WNBA', SOCCER: 'SOCCER', EPL: 'SOCCER', UCL: 'SOCCER' };
+      const tags = parts.map(p => sportAlias[p]).filter(Boolean);
+      return tags.length === 0 || tags.includes(sp);
+    }
+
     function rebuildYtConsensus(channelResults) {
       const agg = {};
       (channelResults || []).forEach(cr => {
-        const chName = cr.channelTitle || cr.handle;
+        const chName = String(cr.channelTitle || cr.handle || '').split('|')[0].trim();
+        const showKey = cr.videoUrl || cr.latestVideoTitle || chName;
+        const seenInShow = new Set();
         (cr.picks || []).forEach(pk => {
           const sp = pk.sport || 'MULTI';
           const key = `${sp}__${pk.pickText}`;
-          if (!agg[key]) agg[key] = { sport: sp, matchup: pk.matchup || pk.team || '', pickText: pk.pickText, team: pk.team, market: pk.market, line: pk.line || '', count: 0, channels: [] };
+          if (seenInShow.has(key)) return;
+          seenInShow.add(key);
+          if (!agg[key]) agg[key] = { sport: sp, matchup: pk.matchup || pk.team || '', pickText: pk.pickText, team: pk.team, market: pk.market, line: pk.line || '', count: 0, showCount: 0, channels: [], shows: [] };
           if (!agg[key].channels.includes(chName)) {
             agg[key].channels.push(chName);
             agg[key].count = agg[key].channels.length;
           }
+          if (!agg[key].shows.includes(showKey)) {
+            agg[key].shows.push(showKey);
+            agg[key].showCount = agg[key].shows.length;
+          }
           if (!agg[key].line && pk.line) agg[key].line = pk.line;
         });
       });
-      return Object.values(agg).sort((a, b) => b.count - a.count);
+      return Object.values(agg).sort((a, b) => b.count - a.count || b.showCount - a.showCount);
     }
 
     async function runAdminYouTubeScan() {
-      if (!tsaAdminYtChannels.length) {
-        tsaAdminYtState = { loading: false, progress: '', data: null, error: 'Add at least 1 YouTube @handle above first.' };
+      const activeChannels = tsaAdminYtChannels.filter(ch => channelMatchesYtSportTag(ch, tsaYtSportFilter));
+      if (!activeChannels.length) {
+        tsaAdminYtState = { loading: false, progress: '', data: null, error: 'Add at least 1 matching YouTube @handle above first.' };
         renderAdminDashboard();
         return;
       }
       const baseUrl = (state.backendUrl || 'https://tsa-odds-backend.onrender.com').replace(/\/$/, '');
-      const BATCH_SIZE = 5;
+      const BATCH_SIZE = 3;
       const batches = [];
-      for (let i = 0; i < tsaAdminYtChannels.length; i += BATCH_SIZE) {
-        batches.push(tsaAdminYtChannels.slice(i, i + BATCH_SIZE));
+      for (let i = 0; i < activeChannels.length; i += BATCH_SIZE) {
+        batches.push(activeChannels.slice(i, i + BATCH_SIZE));
       }
       let allChannels = [];
       let batchErrors = [];
@@ -11089,7 +11124,7 @@
 
       tsaAdminYtState = {
         loading: true,
-        progress: `Scanning batch 1 of ${batches.length} (0/${tsaAdminYtChannels.length} channels)...`,
+        progress: `Scanning batch 1 of ${batches.length} (0/${activeChannels.length} channels)...`,
         data: tsaAdminYtState.data,
         error: null
       };
@@ -11098,7 +11133,7 @@
       let doneCount = 0;
       for (let idx = 0; idx < batches.length; idx++) {
         const batch = batches[idx];
-        tsaAdminYtState.progress = `Scanning batch ${idx + 1} of ${batches.length} (${doneCount}/${tsaAdminYtChannels.length} channels)...`;
+        tsaAdminYtState.progress = `Scanning batch ${idx + 1} of ${batches.length} (${doneCount}/${activeChannels.length} channels)...`;
         renderAdminDashboard();
         try {
           const res = await fetch(`${baseUrl}/api/youtube/consensus?sport=${encodeURIComponent(tsaYtSportFilter || 'ALL')}&channels=${encodeURIComponent(batch.join(','))}`);
@@ -11541,7 +11576,7 @@
           </div>
 
           <form id="adminYtAddForm" class="flex flex-wrap items-center gap-2">
-            <input id="adminYtInput" type="text" placeholder="Add YouTube @handle or URL (e.g. @CallingOurShot)..." class="flex-1 min-w-[220px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white focus:border-rose-400 focus:outline-none" />
+            <input id="adminYtInput" type="text" placeholder="Add YouTube @handle or URL (optional |NFL, |NBA, |SOCCER tag, e.g. @CallingOurShot|NBA)..." class="flex-1 min-w-[220px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white focus:border-rose-400 focus:outline-none" />
             <button type="submit" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700 transition">+ Add Channel</button>
           </form>
 
@@ -11581,22 +11616,131 @@
             const slateFiltered = allRows.filter(matchFilter).sort((a, b) => a.sport.localeCompare(b.sport) || a.matchup.localeCompare(b.matchup) || a.market.localeCompare(b.market));
             const consFiltered = (tsaAdminYtState.data.consensus || []).filter(c => matchFilter({ sport: c.sport || 'MULTI', market: c.market || 'ML' }));
 
-            // Build Table 1: Game-by-Game Slate Matrix (Matchup -> ML, Spread, Totals across all cappers)
+            // Build Table 1: Schedule-Anchored Full Slate Game-by-Game Matrix (Matchup -> ML, Spread, Totals across all cappers)
+            const sportRows = allRows.filter(r => tsaYtSportFilter === 'ALL' || r.sport === tsaYtSportFilter);
+            const schedPools = [
+              { sp: 'NBA', list: state.nbaGames || [] },
+              { sp: 'NFL', list: typeof NFL_SLATE_GAMES_2627 !== 'undefined' ? NFL_SLATE_GAMES_2627 : [] },
+              { sp: 'SOCCER', list: typeof SOCCER_SLATE_GAMES_2627 !== 'undefined' ? SOCCER_SLATE_GAMES_2627 : [] },
+              { sp: 'NCAAB', list: typeof NCAAB_SLATE_GAMES_2627 !== 'undefined' ? NCAAB_SLATE_GAMES_2627 : [] },
+              { sp: 'CFB', list: typeof CFB_SLATE_GAMES_2627 !== 'undefined' ? CFB_SLATE_GAMES_2627 : [] },
+              { sp: 'WNBA', list: typeof WNBA_SLATE_GAMES_2627 !== 'undefined' ? WNBA_SLATE_GAMES_2627 : [] }
+            ].filter(p => tsaYtSportFilter === 'ALL' || p.sp === tsaYtSportFilter);
+
             const gameMap = {};
-            allRows.filter(r => tsaYtSportFilter === 'ALL' || r.sport === tsaYtSportFilter).forEach(r => {
-              const gKey = `${r.sport}__${r.matchup || r.team}`;
-              if (!gameMap[gKey]) gameMap[gKey] = { sport: r.sport, matchup: r.matchup || r.team, ml: {}, spread: {}, total: {}, team: r.team };
+            const schedIndex = {};
+            schedPools.forEach(({ sp, list }) => {
+              (list || []).forEach(sg => {
+                const mu = String(sg.matchup || '').trim().toUpperCase();
+                if (!mu) return;
+                const parts = mu.split(/\s*(?:@|VS)\s*/);
+                const gKey = `${sp}__${mu}`;
+                if (!gameMap[gKey]) {
+                  gameMap[gKey] = {
+                    sport: sp,
+                    matchup: mu,
+                    dkSide: sg.dkSide || '',
+                    dkTotal: sg.dkTotal || '',
+                    time: sg.time || '',
+                    ml: {},
+                    spread: {},
+                    total: {},
+                    team: parts[0] || mu
+                  };
+                }
+                if (!schedIndex[sp]) schedIndex[sp] = [];
+                schedIndex[sp].push({ gKey, parts });
+              });
+            });
+
+            const fullMatchupsBySport = {};
+            sportRows.forEach(r => {
+              const mu = String(r.matchup || '').trim().toUpperCase();
+              if (mu.includes('@') || mu.includes(' VS ')) {
+                if (!fullMatchupsBySport[r.sport]) fullMatchupsBySport[r.sport] = [];
+                if (!fullMatchupsBySport[r.sport].includes(mu)) fullMatchupsBySport[r.sport].push(mu);
+              }
+            });
+
+            const resolveGameKey = (r) => {
+              const mu = String(r.matchup || r.team || '').trim().toUpperCase();
+              const tm = String(r.team || '').trim().toUpperCase();
+              const muParts = mu.split(/\s*(?:@|VS)\s*/).filter(Boolean);
+              const spList = schedIndex[r.sport] || [];
+              const exactSched = spList.find(s => muParts.length >= 2 && s.parts.includes(muParts[0]) && s.parts.includes(muParts[1]));
+              if (exactSched) return exactSched.gKey;
+              const teamSched = spList.filter(s => s.parts.includes(tm) || s.parts.includes(mu));
+              if (teamSched.length === 1) return teamSched[0].gKey;
+              if (mu.includes('@') || mu.includes(' VS ')) return `${r.sport}__${mu}`;
+              const candidates = (fullMatchupsBySport[r.sport] || []).filter(fm => {
+                const parts = fm.split(/\s*(?:@|VS)\s*/);
+                return parts.includes(mu) || parts.includes(tm);
+              });
+              const resolvedMu = candidates.length === 1 ? candidates[0] : (mu || tm);
+              return `${r.sport}__${resolvedMu}`;
+            };
+
+            sportRows.forEach(r => {
+              const gKey = resolveGameKey(r);
+              const fallbackMu = gKey.split('__').slice(1).join('__') || r.matchup || r.team;
+              if (!gameMap[gKey]) gameMap[gKey] = { sport: r.sport, matchup: fallbackMu, dkSide: '', dkTotal: '', time: '', ml: {}, spread: {}, total: {}, team: r.team };
               const bucket = r.market === 'ML' ? gameMap[gKey].ml : (r.market === 'SPREAD' ? gameMap[gKey].spread : gameMap[gKey].total);
               const sideLabel = `${r.pickText}${r.line ? ' ' + r.line : ''}`;
               if (!bucket[sideLabel]) bucket[sideLabel] = [];
               if (!bucket[sideLabel].includes(r.channel)) bucket[sideLabel].push(r.channel);
             });
-            const gameRows = Object.values(gameMap).sort((a, b) => a.sport.localeCompare(b.sport) || a.matchup.localeCompare(b.matchup));
+
+            const gameRows = Object.values(gameMap).sort((a, b) => {
+              const aHas = Object.keys(a.ml).length + Object.keys(a.spread).length + Object.keys(a.total).length > 0 ? 0 : 1;
+              const bHas = Object.keys(b.ml).length + Object.keys(b.spread).length + Object.keys(b.total).length > 0 ? 0 : 1;
+              return aHas - bHas || a.sport.localeCompare(b.sport) || a.matchup.localeCompare(b.matchup);
+            });
             const renderBucket = (b) => {
               const entries = Object.entries(b || {}).sort((a, c) => c[1].length - a[1].length);
               if (!entries.length) return '<span class="text-slate-600">—</span>';
-              return entries.map(([lbl, chs]) => `<div class="mb-1 last:mb-0"><span class="font-bold text-white">${lbl}</span> <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">${chs.length}</span> <span class="text-[10px] text-slate-400">(${chs.join(', ')})</span></div>`).join('');
+              return entries.map(([lbl, chs]) => `<div class="mb-1 last:mb-0"><span class="font-bold text-white">${lbl}</span> <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">${chs.length} ch</span> <span class="text-[10px] text-slate-400">(${chs.join(', ')})</span></div>`).join('');
             };
+
+            const mlCons = consFiltered.filter(c => c.market === 'ML');
+            const spreadCons = consFiltered.filter(c => c.market === 'SPREAD');
+            const totalCons = consFiltered.filter(c => c.market === 'OVER' || c.market === 'UNDER');
+            const renderConsensusBoard = (title, accentCls, borderCls, bgCls, rows, emptyMsg, showFavDog = false) => `
+              <div class="rounded-xl border ${borderCls} bg-slate-900/60 overflow-hidden">
+                <div class="px-3.5 py-2.5 border-b border-slate-800 ${bgCls} flex items-center justify-between">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider ${accentCls}">${title}</span>
+                  <span class="text-[10px] text-slate-400">${rows.length} ranked picks</span>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-950/80 text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                      <tr>
+                        <th class="px-3 py-2">Sport</th>
+                        <th class="px-3 py-2">Strongest Pick</th>
+                        <th class="px-3 py-2">Consensus</th>
+                        <th class="px-3 py-2">Channels Agreed</th>
+                        <th class="px-3 py-2 text-right">TSA Game Read</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/70">
+                      ${rows.length === 0 ? `<tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">${emptyMsg}</td></tr>` : rows.slice(0, 20).map(cs => {
+                        const xchk = getTsaCrossCheckForPick(cs.team, cs.market);
+                        const sideTag = showFavDog && cs.line ? (String(cs.line).trim().startsWith('-') ? '<span class="ml-1 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-bold text-cyan-300">FAV</span>' : (String(cs.line).trim().startsWith('+') ? '<span class="ml-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">DOG</span>' : '')) : '';
+                        const showBadge = cs.showCount && cs.showCount > cs.count ? ` <span class="text-slate-400 font-normal">&bull; ${cs.showCount} shows</span>` : '';
+                        return `
+                          <tr class="hover:bg-slate-950/50">
+                            <td class="px-3 py-2"><span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">${cs.sport || 'MULTI'}</span></td>
+                            <td class="px-3 py-2 font-extrabold text-white">${cs.pickText} ${cs.line ? `<span class="text-cyan-300">${cs.line}</span>` : ''}${sideTag}</td>
+                            <td class="px-3 py-2 whitespace-nowrap"><span class="rounded-full ${cs.count >= 2 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-300'} px-2 py-0.5 text-[10px] font-bold">${cs.count} ch${showBadge}${cs.count >= 3 ? ' &bull; HOT' : ''}</span></td>
+                            <td class="px-3 py-2 text-[11px] text-slate-300">${(cs.channels || []).join(', ')}</td>
+                            <td class="px-3 py-2 text-right font-bold ${xchk.cls}">${xchk.label}</td>
+                          </tr>
+                        `;
+                      }).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            `;
 
             const spOpts = ['ALL', 'NBA', 'NCAAB', 'NFL', 'CFB', 'WNBA', 'SOCCER'];
             const mkOpts = [['ALL', 'All Markets'], ['ML', 'Moneyline'], ['SPREAD', 'Spread'], ['TOTAL', 'Totals (O/U)']];
@@ -11611,10 +11755,10 @@
                   </div>
                 </div>
 
-                <!-- Table 1: Full Slate Game-by-Game Matrix (ML • Spread • Totals per Game) -->
+                <!-- Table 1: Schedule-Anchored Full Slate Game-by-Game Matrix (ML • Spread • Totals per Game) -->
                 <div class="rounded-xl border border-cyan-500/35 bg-slate-900/60 overflow-hidden">
                   <div class="px-3.5 py-2.5 border-b border-slate-800 bg-cyan-950/20 flex items-center justify-between">
-                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">Table 1 &bull; Full Slate Game-by-Game Picks (ML &bull; Spread &bull; Totals)</span>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">Table 1 &bull; Schedule-Anchored Game Matrix (ML &bull; Spread &bull; Totals)</span>
                     <span class="text-[10px] text-slate-400">${gameRows.length} games &bull; ${slateFiltered.length} total picks</span>
                   </div>
                   <div class="overflow-x-auto">
@@ -11631,11 +11775,15 @@
                       <tbody class="divide-y divide-slate-800/70">
                         ${gameRows.length === 0 ? '<tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">No games matched this sport filter yet. Click a sport tab above and hit Scan YouTube Channels.</td></tr>' : gameRows.map(gr => {
                           const xchk = getTsaCrossCheckForPick(gr.team, 'ML');
+                          const lineMeta = [gr.dkSide, gr.dkTotal, gr.time].filter(Boolean).join(' &bull; ');
                           return `
                             <tr class="hover:bg-slate-950/50 align-top">
                               <td class="px-3 py-2.5 whitespace-nowrap">
-                                <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 mr-1.5">${gr.sport}</span>
-                                <span class="font-extrabold text-white">${gr.matchup}</span>
+                                <div>
+                                  <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 mr-1.5">${gr.sport}</span>
+                                  <span class="font-extrabold text-white">${gr.matchup}</span>
+                                </div>
+                                ${lineMeta ? `<div class="text-[10px] text-slate-400 mt-0.5">${lineMeta}</div>` : ''}
                               </td>
                               <td class="px-3 py-2.5 text-[11px]">${renderBucket(gr.ml)}</td>
                               <td class="px-3 py-2.5 text-[11px]">${renderBucket(gr.spread)}</td>
@@ -11649,42 +11797,10 @@
                   </div>
                 </div>
 
-                <!-- Table 2: Most Selected & Unanimous Consensus Leaderboard -->
-                <div class="rounded-xl border border-emerald-500/35 bg-slate-900/60 overflow-hidden">
-                  <div class="px-3.5 py-2.5 border-b border-slate-800 bg-emerald-950/20 flex items-center justify-between">
-                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Table 2 &bull; Most Selected &amp; Unanimous Consensus Leaderboard</span>
-                    <span class="text-[10px] text-slate-400">${consFiltered.length} ranked picks</span>
-                  </div>
-                  <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs">
-                      <thead class="bg-slate-950/80 text-[10px] uppercase text-slate-400 border-b border-slate-800">
-                        <tr>
-                          <th class="px-3 py-2">Sport</th>
-                          <th class="px-3 py-2">Market</th>
-                          <th class="px-3 py-2">Most Selected Pick</th>
-                          <th class="px-3 py-2">Agreement</th>
-                          <th class="px-3 py-2">Channels Agreed</th>
-                          <th class="px-3 py-2 text-right">TSA Game Read</th>
-                        </tr>
-                      </thead>
-                      <tbody class="divide-y divide-slate-800/70">
-                        ${consFiltered.length === 0 ? '<tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No consensus picks for this sport/market filter yet.</td></tr>' : consFiltered.slice(0, 30).map(cs => {
-                          const xchk = getTsaCrossCheckForPick(cs.team, cs.market);
-                          return `
-                            <tr class="hover:bg-slate-950/50">
-                              <td class="px-3 py-2"><span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">${cs.sport || 'MULTI'}</span></td>
-                              <td class="px-3 py-2 font-semibold text-slate-300">${cs.market}</td>
-                              <td class="px-3 py-2 font-extrabold text-white">${cs.pickText} ${cs.line ? `<span class="text-cyan-300">${cs.line}</span>` : ''}</td>
-                              <td class="px-3 py-2"><span class="rounded-full ${cs.count >= 2 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-300'} px-2 py-0.5 text-[10px] font-bold">${cs.count} ch${cs.count >= 3 ? ' &bull; HOT' : ''}</span></td>
-                              <td class="px-3 py-2 text-[11px] text-slate-300">${(cs.channels || []).join(', ')}</td>
-                              <td class="px-3 py-2 text-right font-bold ${xchk.cls}">${xchk.label}</td>
-                            </tr>
-                          `;
-                        }).join('')}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                <!-- Table 2: Separated Consensus Leaderboards (Moneyline, Spreads Fav/Dog, Totals O/U) -->
+                ${(tsaYtMktFilter === 'ALL' || tsaYtMktFilter === 'ML') ? renderConsensusBoard('Table 2A &bull; Strongest Moneyline Consensus', 'text-emerald-300', 'border-emerald-500/35', 'bg-emerald-950/20', mlCons, 'No Moneyline consensus picks for this sport filter yet.') : ''}
+                ${(tsaYtMktFilter === 'ALL' || tsaYtMktFilter === 'SPREAD') ? renderConsensusBoard('Table 2B &bull; Strongest Spreads Consensus (Favorites &amp; Underdogs)', 'text-cyan-300', 'border-cyan-500/35', 'bg-cyan-950/20', spreadCons, 'No Spread consensus picks for this sport filter yet.', true) : ''}
+                ${(tsaYtMktFilter === 'ALL' || tsaYtMktFilter === 'TOTAL') ? renderConsensusBoard('Table 2C &bull; Strongest Totals Consensus (Overs &amp; Unders)', 'text-amber-300', 'border-amber-500/35', 'bg-amber-950/20', totalCons, 'No Over/Under consensus picks for this sport filter yet.') : ''}
 
                 <!-- Collapsible Individual Channel Video Links -->
                 <details class="rounded-xl border border-slate-800 bg-slate-900/40 overflow-hidden">
