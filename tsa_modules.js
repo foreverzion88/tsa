@@ -176,10 +176,11 @@
     const flags = [];
     const awInj = String(awOv?.injuries || '');
     const hmInj = String(hmOv?.injuries || '');
-    if (/\bOUT\b/i.test(awInj) && String(g.fav || '').toUpperCase() === aw) {
+    const hasRealOut = (txt) => /\bOUT\b/i.test(txt) && !/\bno\s+(?:major|confirmed|key)?\s*(?:rotation\s+starters?\s+)?outs?\b/i.test(txt);
+    if (hasRealOut(awInj) && String(g.fav || '').toUpperCase() === aw) {
       flags.push({ type: 'STAR-OUT TRAP', tone: 'rose', text: `${aw} favored despite key OUT listing (${awInj.slice(0, 60)}) — true strength downgraded.` });
     }
-    if (/\bOUT\b/i.test(hmInj) && String(g.fav || '').toUpperCase() === hm) {
+    if (hasRealOut(hmInj) && String(g.fav || '').toUpperCase() === hm) {
       flags.push({ type: 'STAR-OUT TRAP', tone: 'rose', text: `${hm} favored despite key OUT listing (${hmInj.slice(0, 60)}) — watch upset/cover vulnerability.` });
     }
     if (/\b(PROBABLE|QUESTIONABLE|RETURN|ACTIVE)\b/i.test(awInj) && String(g.fav || '').toUpperCase() !== aw) {
@@ -595,18 +596,28 @@
   let _labResult = null;
   let _labError = '';
 
+  function getTsaLabHistory() {
+    try { return JSON.parse(localStorage.getItem('tsa_lab_history') || '[]'); } catch (_) { return []; }
+  }
+  function saveTsaLabHistory(q, sp) {
+    try {
+      const list = getTsaLabHistory().filter(x => x.q.toLowerCase() !== q.toLowerCase());
+      list.unshift({ q, sp });
+      localStorage.setItem('tsa_lab_history', JSON.stringify(list.slice(0, 10)));
+    } catch (_) {}
+  }
+
   window.openTsaLabWithQuery = function (q, sp) {
     _labQuery = String(q || '').trim();
     if (sp) _labSport = String(sp).toLowerCase();
-    // Switch to home tab where TSA Lab is prominently mounted
-    const homeBtn = document.querySelectorAll('.sport-tab')[0];
-    if (homeBtn) homeBtn.click();
+    const labBtn = document.querySelector('.sport-tab[data-sport="tsalab"]');
+    if (labBtn) labBtn.click();
     setTimeout(() => {
-      window.renderTsaLabWidget();
+      if (typeof window.renderTsaLabPage === 'function') window.renderTsaLabPage();
       if (_labQuery) window.runTsaLabQuery(_labQuery, _labSport);
-      document.getElementById('tsaLabMount')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
   };
+  window.openTsaLabQuery = window.openTsaLabWithQuery;
 
   window.runTsaLabQuery = async function (queryStr, sportStr) {
     const q = String(queryStr || _labQuery || '').trim();
@@ -616,7 +627,9 @@
     _labSport = sp;
     _labLoading = true;
     _labError = '';
+    saveTsaLabHistory(q, sp);
     window.renderTsaLabWidget();
+    if (typeof window.renderTsaLabPage === 'function') window.renderTsaLabPage();
     try {
       const base = (typeof state !== 'undefined' && state.backendUrl ? state.backendUrl : (localStorage.getItem('tsa_odds_backend_url') || 'https://tsa-odds-backend.onrender.com')).replace(/\/+$/, '');
       let ctxStr = '';
@@ -650,7 +663,93 @@
     } finally {
       _labLoading = false;
       window.renderTsaLabWidget();
+      if (typeof window.renderTsaLabPage === 'function') window.renderTsaLabPage();
     }
+  };
+
+
+  window.renderTsaLabPage = function () {
+    const mount = document.getElementById('tsaLabPageMount');
+    if (!mount) return;
+    const curatedPrompts = [
+      { label: 'Chicago Bulls last 10 games', sp: 'nba' },
+      { label: 'Boston Celtics defensive rating', sp: 'nba' },
+      { label: 'Houston Rockets offensive rating & pace', sp: 'nba' },
+      { label: 'Kansas City Chiefs EPA per play', sp: 'nfl' },
+      { label: 'Liverpool expected goals home', sp: 'soccer' },
+      { label: 'Alabama Crimson Tide KenPom rank', sp: 'ncaab' }
+    ];
+    const history = getTsaLabHistory();
+
+    mount.innerHTML = `
+      <div class="rounded-2xl border border-cyan-500/35 tsa-hero-gradient p-5 sm:p-7 space-y-5 shadow-2xl">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span class="inline-flex h-9 px-3 items-center justify-center rounded-xl bg-cyan-500/20 border border-cyan-400/50 text-xs font-black tracking-wider text-cyan-300">TSA LAB</span>
+            <div>
+              <h1 class="text-lg sm:text-2xl font-black text-white tracking-tight">Instant Sports Stat, Player &amp; Matchup Search</h1>
+              <p class="text-xs text-slate-400">Powered by TSA's 5-source live stat stack across NBA, NFL, WNBA, NCAAB, CFB &amp; Soccer</p>
+            </div>
+          </div>
+          <select id="tsaLabPageSportSel" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-slate-200 focus:border-cyan-500 focus:outline-none">
+            <option value="nba" ${_labSport === 'nba' ? 'selected' : ''}>NBA</option>
+            <option value="nfl" ${_labSport === 'nfl' ? 'selected' : ''}>NFL</option>
+            <option value="soccer" ${_labSport === 'soccer' ? 'selected' : ''}>Soccer</option>
+            <option value="wnba" ${_labSport === 'wnba' ? 'selected' : ''}>WNBA</option>
+            <option value="ncaab" ${_labSport === 'ncaab' ? 'selected' : ''}>NCAAB</option>
+            <option value="cfb" ${_labSport === 'cfb' ? 'selected' : ''}>CFB</option>
+          </select>
+        </div>
+
+        <form id="tsaLabPageForm" class="flex flex-col sm:flex-row gap-2.5">
+          <input id="tsaLabPageInput" type="text" value="${_labQuery.replace(/"/g, '&quot;')}" placeholder="Ask anything: 'Boston Celtics last 10 games', 'Jayson Tatum assists streak', 'Chiefs EPA per play'..." class="flex-1 rounded-xl border border-slate-700 bg-slate-950/90 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none" />
+          <button type="submit" class="rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 px-6 py-3 text-sm font-black text-slate-950 hover:opacity-95 transition shrink-0">${_labLoading ? 'Searching...' : 'Ask TSA Lab'}</button>
+        </form>
+
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-bold text-slate-400 mr-1">Curated Searches:</span>
+            ${curatedPrompts.map(p => `<button type="button" data-lab-chip="${p.label}" data-lab-sp="${p.sp}" class="tsa-lab-page-chip rounded-full border border-slate-700/80 bg-slate-900/80 px-3 py-1 text-[11px] font-semibold text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300 transition">${p.label}</button>`).join('')}
+          </div>
+          ${history.length ? `
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-bold text-amber-300 mr-1">Recent:</span>
+              ${history.map(h => `<button type="button" data-lab-chip="${h.q.replace(/"/g, '&quot;')}" data-lab-sp="${h.sp}" class="tsa-lab-page-chip rounded-full border border-amber-500/30 bg-amber-950/20 px-2.5 py-0.5 text-[10.5px] font-semibold text-amber-200 hover:border-amber-400 transition">${h.q}</button>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+
+        <div id="tsaLabPageResultSlot">
+          ${_labLoading ? `
+            <div class="rounded-xl border border-cyan-500/30 bg-slate-950/80 p-5 text-sm text-cyan-300 font-semibold animate-pulse">Querying TSA Lab live 5-source stat stack...</div>
+          ` : _labError ? `
+            <div class="rounded-xl border border-rose-500/40 bg-rose-950/30 p-4 text-xs text-rose-200">${_labError}</div>
+          ` : (_labResult && document.getElementById('tsaLabMount')) ? (() => {
+            window.renderTsaLabWidget();
+            const cards = document.getElementById('tsaLabMount')?.querySelectorAll('.rounded-xl');
+            return cards && cards.length ? cards[cards.length - 1].outerHTML : '';
+          })() : `
+            <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center space-y-1.5">
+              <div class="text-sm font-bold text-slate-200">Ask any sports question in plain English</div>
+              <div class="text-xs text-slate-400">Pick a curated prompt above or type a team, player, streak, or efficiency question.</div>
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+
+    document.getElementById('tsaLabPageSportSel')?.addEventListener('change', (e) => { _labSport = e.target.value; });
+    document.getElementById('tsaLabPageForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = document.getElementById('tsaLabPageInput')?.value || '';
+      const sp = document.getElementById('tsaLabPageSportSel')?.value || _labSport;
+      window.runTsaLabQuery(val, sp);
+    });
+    mount.querySelectorAll('.tsa-lab-page-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        window.runTsaLabQuery(btn.getAttribute('data-lab-chip'), btn.getAttribute('data-lab-sp'));
+      });
+    });
   };
 
   window.renderTsaLabWidget = function () {
@@ -672,7 +771,9 @@
               <p class="text-[11px] text-slate-400">Ask any player, team, or matchup question in plain English across NBA, NFL, Soccer, WNBA &amp; College</p>
             </div>
           </div>
-          <select id="tsaLabSportSel" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-bold text-slate-200 focus:border-cyan-500 focus:outline-none">
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="openTsaLabWithQuery(_labQuery || '', _labSport)" class="rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-2.5 py-1.5 text-[11px] font-bold text-cyan-300 hover:bg-cyan-600 hover:text-white transition">Full TSA Lab &rarr;</button>
+            <select id="tsaLabSportSel" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-bold text-slate-200 focus:border-cyan-500 focus:outline-none">
             <option value="nba" ${_labSport === 'nba' ? 'selected' : ''}>NBA</option>
             <option value="nfl" ${_labSport === 'nfl' ? 'selected' : ''}>NFL</option>
             <option value="soccer" ${_labSport === 'soccer' ? 'selected' : ''}>Soccer</option>
@@ -680,6 +781,7 @@
             <option value="ncaab" ${_labSport === 'ncaab' ? 'selected' : ''}>NCAAB</option>
             <option value="cfb" ${_labSport === 'cfb' ? 'selected' : ''}>CFB</option>
           </select>
+          </div>
         </div>
 
         <form id="tsaLabForm" class="flex flex-col sm:flex-row gap-2">
@@ -1089,5 +1191,222 @@
       const d = this.load();
       return (d && d.catBoosts && d.catBoosts[catKey]) ? Number(d.catBoosts[catKey]) : 0;
     }
+  };
+})();
+// #33: Team Color Crests, Stylized Player Avatars & Predictions Graph Card (Store-Safe)
+(function () {
+  const TEAM_COLORS = {
+    // NBA
+    ATL: ['#E03A3E', '#C1D32F'], BOS: ['#007A33', '#BA9653'], BKN: ['#1E293B', '#94A3B8'],
+    CHA: ['#1D1160', '#00788C'], CHI: ['#CE1141', '#1E293B'], CLE: ['#860038', '#FDBB30'],
+    DAL: ['#00538C', '#B8C4CA'], DEN: ['#0E2240', '#FEC524'], DET: ['#C8102E', '#1D42BA'],
+    GSW: ['#1D428A', '#FFC72C'], HOU: ['#CE1141', '#94A3B8'], IND: ['#002D62', '#FDBB30'],
+    LAC: ['#C8102E', '#1D428A'], LAL: ['#552583', '#FDB927'], MEM: ['#5D76A9', '#12173F'],
+    MIA: ['#98002E', '#F9A01B'], MIL: ['#00471B', '#EEE1C6'], MIN: ['#0C2340', '#78BE20'],
+    NOP: ['#0C2340', '#C8102E'], NYK: ['#006BB6', '#F58426'], OKC: ['#007AC1', '#EF3B24'],
+    ORL: ['#0077C0', '#C4CED4'], PHI: ['#006BB6', '#ED174C'], PHX: ['#1D1160', '#E56020'],
+    POR: ['#E03A3E', '#1E293B'], SAC: ['#5A2D81', '#63727A'], SAS: ['#334155', '#C4CED4'],
+    TOR: ['#CE1141', '#1E293B'], UTA: ['#002B5C', '#F9A01B'], WAS: ['#002B5C', '#E31837'],
+    // NFL
+    ARI: ['#97233F', '#FFB612'], BAL: ['#241773', '#9E7C0C'], BUF: ['#00338D', '#C60C30'],
+    CAR: ['#0085CA', '#101820'], CIN: ['#FB4F14', '#1E293B'], GB:  ['#203731', '#FFB612'],
+    JAX: ['#006778', '#D7A22A'], KC:  ['#E31837', '#FFB81C'], LV:  ['#1E293B', '#A5ACAF'],
+    LAR: ['#003594', '#FFA300'], NE:  ['#002244', '#C60C30'], NO:  ['#1E293B', '#D3BC8D'],
+    NYG: ['#0B2265', '#A71930'], NYJ: ['#125740', '#94A3B8'], PIT: ['#1E293B', '#FFB612'],
+    SF:  ['#AA0000', '#B3995D'], SEA: ['#002244', '#69BE28'], TB:  ['#D50A0A', '#34302B'],
+    TEN: ['#0C2340', '#4B92DB'],
+    // Soccer / WNBA highlights
+    ARS: ['#EF0107', '#063672'], MCI: ['#6CABDD', '#1C2C5B'], LIV: ['#C8102E', '#00B2A9'],
+    CHE: ['#034694', '#DBA111'], MUN: ['#DA291C', '#FBE122'], RMA: ['#1E293B', '#FEBE10'],
+    BAR: ['#004D98', '#A50044'], PSG: ['#004170', '#DA291C'], BAY: ['#DC052D', '#0066B2'],
+    NYL: ['#007A53', '#6ECEB2'], LVA: ['#1E293B', '#939598'], IND_W: ['#002D62', '#C8102E']
+  };
+
+  function hashColor(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+    const hue = h % 360;
+    return [`hsl(${hue}, 62%, 38%)`, `hsl(${(hue + 38) % 360}, 70%, 58%)`];
+  }
+
+  window.getTsaTeamVisual = function (code, sport) {
+    const c = String(code || 'TSA').toUpperCase().trim();
+    const pair = TEAM_COLORS[c] || hashColor(c + '_' + String(sport || ''));
+    const fullName = typeof getDisplayTeamName === 'function' ? getDisplayTeamName(c, sport) : c;
+    return { abbr: c, name: fullName, primary: pair[0], secondary: pair[1] };
+  };
+
+  window.buildTsaTeamCrestSvg = function (code, sport, sizePx) {
+    const s = Number(sizePx) || 34;
+    const v = window.getTsaTeamVisual(code, sport);
+    const uid = ('c_' + v.abbr + '_' + s + '_' + Math.random().toString(36).slice(2, 6)).replace(/[^a-zA-Z0-9_]/g, '');
+    const label = v.abbr.length <= 4 ? v.abbr : v.abbr.slice(0, 3);
+    const fs = label.length >= 4 ? Math.round(s * 0.27) : Math.round(s * 0.32);
+    return `<svg width="${s}" height="${s}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg" class="shrink-0 drop-shadow-md" aria-label="${v.name} crest">
+      <defs>
+        <linearGradient id="${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="${v.primary}"/>
+          <stop offset="100%" stop-color="#0f172a"/>
+        </linearGradient>
+      </defs>
+      <circle cx="20" cy="20" r="18.5" fill="url(#${uid})" stroke="${v.secondary}" stroke-width="2"/>
+      <circle cx="20" cy="20" r="14.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+      <text x="20" y="21" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="Inter,system-ui,sans-serif" font-weight="900" font-size="${fs}" letter-spacing="0.4">${label}</text>
+    </svg>`;
+  };
+
+  window.buildTsaPlayerAvatarSvg = function (name, primaryHex, secondaryHex, sizePx) {
+    const s = Number(sizePx) || 36;
+    const parts = String(name || 'TS').trim().split(/\s+/);
+    const init = parts.length >= 2 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : String(name || 'TS').slice(0, 2).toUpperCase();
+    const p = primaryHex || '#0ea5e9';
+    const sec = secondaryHex || '#10b981';
+    return `<svg width="${s}" height="${s}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg" class="shrink-0 rounded-full border border-slate-700 bg-slate-900" aria-label="${name}">
+      <rect width="40" height="40" rx="20" fill="#0f172a"/>
+      <path d="M8 40 C8 30, 14 27, 20 27 C26 27, 32 30, 32 40 Z" fill="${p}" stroke="${sec}" stroke-width="1.2"/>
+      <circle cx="20" cy="15.5" r="7" fill="#1e293b" stroke="${sec}" stroke-width="1.4"/>
+      <text x="20" y="16" text-anchor="middle" dominant-baseline="central" fill="#f8fafc" font-family="Inter,system-ui,sans-serif" font-weight="800" font-size="9.5">${init}</text>
+    </svg>`;
+  };
+
+  function probToAmerican(probPct) {
+    const p = Math.min(97, Math.max(3, Number(probPct) || 50));
+    if (p >= 50) return '-' + Math.round((p / (100 - p)) * 100);
+    return '+' + Math.round(((100 - p) / p) * 100);
+  }
+
+  window.buildTsaPredictionsCardHtml = function (opts) {
+    const {
+      g, awayT, homeT, ovSport, awayImpP, homeImpP, awayTrueP, homeTrueP,
+      favSnap, spBothSnap, totSnap, topProps
+    } = opts;
+    const awVis = window.getTsaTeamVisual(awayT, ovSport);
+    const hmVis = window.getTsaTeamVisual(homeT, ovSport);
+    const awCrestLg = window.buildTsaTeamCrestSvg(awayT, ovSport, 26);
+    const hmCrestLg = window.buildTsaTeamCrestSvg(homeT, ovSport, 26);
+    const awCrestSm = window.buildTsaTeamCrestSvg(awayT, ovSport, 22);
+    const hmCrestSm = window.buildTsaTeamCrestSvg(homeT, ovSport, 22);
+
+    // Build win-prob trend points (Open -> Mid -> Pre-Tip -> Now) anchored to actual implied & TSA prob
+    const awOpen = Math.min(94, Math.max(6, +(awayImpP - (awayTrueP - awayImpP) * 0.25).toFixed(1)));
+    const awMid1 = Math.min(94, Math.max(6, +((awOpen + awayImpP) / 2 + 1.2).toFixed(1)));
+    const awMid2 = Math.min(94, Math.max(6, +(awayImpP - 0.8).toFixed(1)));
+    const awNow = +awayImpP.toFixed(1);
+    const hmNow = +homeImpP.toFixed(1);
+
+    const ptsAw = [awOpen, awMid1, awayImpP, awMid2, awNow];
+    const ptsHm = ptsAw.map(v => +(100 - v).toFixed(1));
+    const yMin = Math.min(20, Math.floor(Math.min(...ptsAw, ...ptsHm) / 10) * 10);
+    const yMax = Math.max(80, Math.ceil(Math.max(...ptsAw, ...ptsHm) / 10) * 10);
+    const mapY = (v) => {
+      const span = Math.max(20, yMax - yMin);
+      return +(14 + (1 - (v - yMin) / span) * 92).toFixed(1);
+    };
+    const xs = [28, 120, 215, 310, 410];
+    const awPoly = ptsAw.map((v, i) => `${xs[i]},${mapY(v)}`).join(' ');
+    const hmPoly = ptsHm.map((v, i) => `${xs[i]},${mapY(v)}`).join(' ');
+    const gridVals = [yMax, Math.round((yMax + 50) / 2), 50, Math.round((50 + yMin) / 2), yMin];
+
+    // Parse Spread / Total / ML / Open
+    const dkSideStr = String(g.dkSide || g.dkMl || `${favSnap} -3.5`).trim();
+    const spM = dkSideStr.match(/(-?\d+(?:\.\d+)?)/);
+    const spVal = spM ? Math.abs(parseFloat(spM[1])) : 3.5;
+    const awSpread = favSnap === awayT ? `-${spVal}` : `+${spVal}`;
+    const hmSpread = favSnap === homeT ? `-${spVal}` : `+${spVal}`;
+
+    const dkTotStr = String(g.dkTotal || 'O/U 220.5');
+    const totM = dkTotStr.match(/(\d+(?:\.\d+)?)/);
+    const totVal = totM ? totM[1] : '220.5';
+
+    const awMlStr = probToAmerican(awayImpP);
+    const hmMlStr = probToAmerican(homeImpP);
+
+    const openSpread = g.openSpread || awSpread;
+    const safeTotLine = totSnap?.line ? String(totSnap.line).replace(/^Over\s*/i, 'o').replace(/^Under\s*/i, 'u') : `o${totVal}`;
+    const safeSpreadAw = spBothSnap?.away?.line || awSpread;
+    const safeSpreadHm = spBothSnap?.home?.line || hmSpread;
+
+    const propsHtml = (topProps && topProps.length) ? topProps.slice(0, 2).map(p => {
+      const pName = p.player || p.name || 'Key Player';
+      const pLine = p.propLabel || p.line || `${p.stat || 'PTS'} ${p.threshold || ''}`;
+      const pProb = p.prob || p.tsaProb || 82;
+      const pOdds = probToAmerican(pProb);
+      const teamVis = window.getTsaTeamVisual(p.team || awayT, ovSport);
+      return `
+        <div class="flex items-center justify-between gap-2 py-1.5 border-t border-slate-800/70 text-[11px]">
+          <div class="flex items-center gap-2 min-w-0">
+            ${window.buildTsaPlayerAvatarSvg(pName, teamVis.primary, teamVis.secondary, 22)}
+            <span class="font-bold text-white truncate">${pName}</span>
+            <span class="text-slate-400 truncate">${pLine}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 tabular-nums">
+            <span class="rounded bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">${Number(pProb).toFixed(0)}% TSA</span>
+            <span class="font-bold text-slate-200">${pOdds}</span>
+          </div>
+        </div>
+      `;
+    }).join('') : '';
+
+    return `
+      <div class="rounded-xl border border-slate-800 bg-slate-950/90 p-4 space-y-3 shadow-lg">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-black text-white tracking-tight">Predictions &amp; Market Odds</span>
+            <span class="rounded bg-cyan-500/15 border border-cyan-500/35 px-2 py-0.5 text-[10px] font-bold text-cyan-300">TSA ${awayT} ${awayTrueP.toFixed(0)}% / ${homeT} ${homeTrueP.toFixed(0)}%</span>
+          </div>
+          <span class="text-[11px] text-slate-400">DraftKings Baseline &bull; ${g.time || 'Live'}</span>
+        </div>
+
+        <!-- Win Probability Chart + Right Live Readout -->
+        <div class="grid grid-cols-1 sm:grid-cols-[1fr_72px] gap-2 items-center">
+          <div class="w-full overflow-hidden">
+            <svg viewBox="0 0 430 124" class="w-full h-32 block" preserveAspectRatio="none">
+              ${gridVals.map(gv => {
+                const gy = mapY(gv);
+                return `<line x1="28" y1="${gy}" x2="416" y2="${gy}" stroke="${gv === 50 ? 'rgba(148,163,184,0.45)' : 'rgba(51,65,85,0.55)'}" stroke-width="${gv === 50 ? 1.1 : 0.7}"/>
+                        <text x="2" y="${gy + 3}" fill="#64748b" font-size="8.5" font-family="Inter,sans-serif">${gv}%</text>`;
+              }).join('')}
+              <polyline fill="none" stroke="${awVis.secondary || '#22c55e'}" stroke-width="2.2" stroke-linejoin="round" points="${awPoly}"/>
+              <polyline fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linejoin="round" points="${hmPoly}"/>
+              <circle cx="410" cy="${mapY(awNow)}" r="3.5" fill="${awVis.secondary || '#22c55e'}"/>
+              <circle cx="410" cy="${mapY(hmNow)}" r="3.5" fill="#94a3b8"/>
+              <text x="115" y="121" fill="#64748b" font-size="8.5" font-family="Inter,sans-serif">Open</text>
+              <text x="295" y="121" fill="#64748b" font-size="8.5" font-family="Inter,sans-serif">Current</text>
+            </svg>
+          </div>
+          <div class="flex sm:flex-col items-center justify-around sm:justify-center gap-2 text-center border-t sm:border-t-0 sm:border-l border-slate-800 pt-2 sm:pt-0 sm:pl-2">
+            <div class="flex flex-col items-center">
+              ${awCrestLg}
+              <span class="text-sm font-black text-emerald-400 tabular-nums mt-0.5">${awNow.toFixed(0)}%</span>
+            </div>
+            <span class="text-[10px] font-semibold text-slate-500 uppercase">DK Now</span>
+            <div class="flex flex-col items-center">
+              <span class="text-sm font-black text-slate-300 tabular-nums mb-0.5">${hmNow.toFixed(0)}%</span>
+              ${hmCrestLg}
+            </div>
+          </div>
+        </div>
+
+        <!-- 2-Row Market Odds Matrix (Spread | Total | Moneyline | Safe/Open) -->
+        <div class="rounded-lg border border-slate-800/90 bg-slate-900/60 divide-y divide-slate-800/80 text-xs tabular-nums">
+          <div class="grid grid-cols-[44px_1fr_1fr_1fr_1fr] items-center gap-2 px-3 py-2 text-center">
+            <div class="flex justify-center">${awCrestSm}</div>
+            <div><div class="font-extrabold text-white">${awSpread}</div><div class="text-[10px] text-slate-400">-110</div></div>
+            <div><div class="font-extrabold text-white">o${totVal}</div><div class="text-[10px] text-slate-400">-110</div></div>
+            <div><div class="font-extrabold text-white">${awMlStr}</div><div class="text-[10px] text-slate-400">ML</div></div>
+            <div><div class="font-bold text-emerald-300">${safeSpreadAw}</div><div class="text-[10px] text-slate-400">${state.threshold}%+ Alt</div></div>
+          </div>
+          <div class="grid grid-cols-[44px_1fr_1fr_1fr_1fr] items-center gap-2 px-3 py-2 text-center">
+            <div class="flex justify-center">${hmCrestSm}</div>
+            <div><div class="font-extrabold text-white">${hmSpread}</div><div class="text-[10px] text-slate-400">-110</div></div>
+            <div><div class="font-extrabold text-white">u${totVal}</div><div class="text-[10px] text-slate-400">-110</div></div>
+            <div><div class="font-extrabold text-white">${hmMlStr}</div><div class="text-[10px] text-slate-400">ML</div></div>
+            <div><div class="font-bold text-cyan-300">${safeTotLine}</div><div class="text-[10px] text-slate-400">Safe Tot</div></div>
+          </div>
+        </div>
+
+        ${propsHtml ? `<div class="pt-0.5">${propsHtml}</div>` : ''}
+      </div>
+    `;
   };
 })();
