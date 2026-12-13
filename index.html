@@ -4005,11 +4005,17 @@
         if (notesBox) notesBox.innerHTML = errHtml;
         return;
       }
-      const d = entry.data;
+      const d = entry.data || {};
+      const partsM = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase());
+      const awFullS = typeof getDisplayTeamName === 'function' ? getDisplayTeamName(partsM[0], state.activeSport) : (partsM[0] || 'Away');
+      const hmFullS = typeof getDisplayTeamName === 'function' ? getDisplayTeamName(partsM[1], state.activeSport) : (partsM[1] || 'Home');
+      const fbSummary = `${awFullS} @ ${hmFullS}: TSA projects ${g.mlPick || 'the favorite'} at ${g.mlProb || '--'}% True Probability vs market ${g.dkSide || '--'}. Projected Total: ${g.projTotal || '--'} (Safe Alt: ${g.altTotal || '--'}).`;
+      const ovText = String(d.overviewSummary || '').trim() || fbSummary;
+      const verdictText = String(d.finalVerdict || '').trim() || `Lean ${g.mlPick || '--'} (${g.mlProb || '--'}%) • Safe Spread: ${g.altSpread || '--'} • Safe Total: ${g.altTotal || '--'}.`;
       if (ovBox) {
-        const paras = String(d.overviewSummary || '').split(/\n+/).filter(Boolean).map(p => `<p class="text-xs text-slate-200 leading-relaxed">${p}</p>`).join('');
-        ovBox.innerHTML = (paras || '<p class="text-xs text-slate-300">No overview narrative returned.</p>')
-          + (d.finalVerdict ? `<div class="mt-2.5 rounded-lg border border-emerald-500/35 bg-emerald-950/25 p-2.5 text-xs text-emerald-200"><strong>Bottom-Line Verdict:</strong> ${d.finalVerdict}</div>` : '');
+        const paras = ovText.split(/\n+/).filter(Boolean).map(p => `<p class="text-xs text-slate-200 leading-relaxed">${p}</p>`).join('');
+        ovBox.innerHTML = paras
+          + `<div class="mt-2.5 rounded-lg border border-emerald-500/35 bg-emerald-950/25 p-2.5 text-xs text-emerald-200"><strong>Bottom-Line Verdict:</strong> ${verdictText}</div>`;
       }
       if (notesBox) {
         notesBox.innerHTML = `

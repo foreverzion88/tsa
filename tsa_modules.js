@@ -681,7 +681,22 @@
             : (Array.isArray(_labResult.keyStats) ? _labResult.keyStats : []);
           let ansText = String(_labResult.answer || _labResult.summary || '').trim();
           let extraChips = [];
-          if (!ansText) {
+          const isGenericSnapshot = ansText.startsWith('Live ') && ansText.includes('snapshot:');
+          if (!ansText || isGenericSnapshot) {
+            // Check local loaded player logs first if question mentions a player
+            const qLowP = String(_labQuery || '').toLowerCase();
+            const activePlayers = typeof getActivePlayers === 'function' ? getActivePlayers() : [];
+            const pMatch = activePlayers.find(pl => {
+              const nm = String(pl.name || '').toLowerCase();
+              return nm && (qLowP.includes(nm) || nm.split(' ').some(w => w.length > 3 && qLowP.includes(w)));
+            });
+            if (pMatch && Array.isArray(pMatch.cats) && pMatch.cats.length) {
+              const catSummary = pMatch.cats.slice(0, 6).map(c => `${c.cat}: ${c.mean} avg (L10: ${(c.logs || []).slice(0, 10).join(', ')})`).join(' | ');
+              ansText = `${pMatch.name} (${pMatch.matchup || _labSport.toUpperCase()}) — ${catSummary}`;
+              extraChips = pMatch.cats.slice(0, 5).map(c => `${c.cat} Avg: ${c.mean}`);
+            }
+          }
+          if (!ansText || (ansText.startsWith('Live ') && ansText.includes('snapshot:'))) {
             const teams = typeof window.getTsaLeagueTeams === 'function' ? window.getTsaLeagueTeams(_labSport) : {};
             const qLow = String(_labQuery || '').toLowerCase();
             const matchEntry = Object.entries(teams).find(([code, d]) => {
