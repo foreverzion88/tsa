@@ -4000,9 +4000,25 @@
         return;
       }
       if (entry.error || !entry.data?.ok) {
-        const errHtml = `<div class="text-xs text-amber-300">${entry.error || entry.data?.error || 'Deep breakdown unavailable until backend deploys.'}</div>`;
-        if (ovBox) ovBox.innerHTML = errHtml;
-        if (notesBox) notesBox.innerHTML = errHtml;
+        const partsE = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase());
+        const awE = typeof getDisplayTeamName === 'function' ? getDisplayTeamName(partsE[0], state.activeSport) : (partsE[0] || 'Away');
+        const hmE = typeof getDisplayTeamName === 'function' ? getDisplayTeamName(partsE[1], state.activeSport) : (partsE[1] || 'Home');
+        const awOvE = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(partsE[0]) : {};
+        const hmOvE = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(partsE[1]) : {};
+        const fbOv = `${awE} (${awOvE.record || 'Active'}) at ${hmE} (${hmOvE.record || 'Active'}): TSA projects ${g.mlPick || 'the favorite'} at ${g.mlProb || '--'}% True Probability vs market line ${g.dkSide || '--'}. Projected Total: ${g.projTotal || '--'} (Safe Alt: ${g.altTotal || '--'}).`;
+        const fbVerd = `Lean ${g.mlPick || '--'} (${g.mlProb || '--'}%) • Safe Spread: ${g.altSpread || '--'} • Safe Total: ${g.altTotal || '--'}.`;
+        if (ovBox) {
+          ovBox.innerHTML = `<p class="text-xs text-slate-200 leading-relaxed">${fbOv}</p><div class="mt-2.5 rounded-lg border border-emerald-500/35 bg-emerald-950/25 p-2.5 text-xs text-emerald-200"><strong>Bottom-Line Verdict:</strong> ${fbVerd}</div>`;
+        }
+        if (notesBox) {
+          notesBox.innerHTML = `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+              <div class="rounded-lg border border-slate-800 bg-slate-900/80 p-3 space-y-1"><div class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Tactical &amp; Efficiency Mismatch</div><p class="text-slate-200 leading-relaxed">${awE} (${awOvE.ortg || '--'} Off / ${awOvE.drtg || '--'} Def) vs ${hmE} (${hmOvE.ortg || '--'} Off / ${hmOvE.drtg || '--'} Def).</p></div>
+              <div class="rounded-lg border border-slate-800 bg-slate-900/80 p-3 space-y-1"><div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Key Players &amp; Injury Impact</div><p class="text-slate-200 leading-relaxed">${awE}: ${awOvE.leaders?.pts || '--'} &bull; ${hmE}: ${hmOvE.leaders?.pts || '--'}.</p></div>
+              <div class="rounded-lg border border-slate-800 bg-slate-900/80 p-3 space-y-1"><div class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300">Pace &amp; Total Read</div><p class="text-slate-200 leading-relaxed">Projected Total ${g.projTotal || '--'} vs market ${g.dkTotal || '--'}; Safe Alt ${g.altTotal || '--'} (${g.altTotalProb || '80+'}%).</p></div>
+              <div class="rounded-lg border border-emerald-500/35 bg-emerald-950/25 p-3 space-y-1"><div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">TSA Final Verdict</div><p class="text-emerald-100 leading-relaxed font-medium">${fbVerd}</p></div>
+            </div>`;
+        }
         return;
       }
       const d = entry.data || {};
