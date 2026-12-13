@@ -1453,3 +1453,71 @@
     `;
   };
 })();
+
+
+// #37: Special Events & Tournament Mode (NBA Cup, Playoffs, March Madness, UCL Knockouts)
+(function () {
+  let _tournFilter = 'all';
+  window.getTsaTournamentFilter = function () { return _tournFilter; };
+  window.setTsaTournamentFilter = function (mode) {
+    _tournFilter = String(mode || 'all').toLowerCase();
+    if (typeof renderAll === 'function') renderAll();
+  };
+
+  window.detectTsaTournament = function (g, sportKey) {
+    if (!g) return null;
+    const sp = String(sportKey || g.sport || '').toLowerCase();
+    const hay = `${g.tournamentTag || ''} ${g.detail || ''} ${g.luckTag || ''} ${g.league || ''} ${g.e1Notes || ''}`.toLowerCase();
+    const dt = String(g.gameDate || '');
+
+    if (sp === 'soccer' && (hay.includes('uefa.champions') || hay.includes('champions league') || hay.includes('ucl') || hay.includes('knockout') || hay.includes('round of 16'))) {
+      return {
+        key: 'ucl', label: 'UCL KNOCKOUT',
+        badgeCls: 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200',
+        edgeNote: 'UCL Knockout Adjustment: Two-legged aggregate / away-goals caution, tighter 75-min substitutions, and elevated extra-time draw risk.',
+        paceAdj: '-4% tempo', minBoost: '+0'
+      };
+    }
+    if (sp === 'ncaab' && (hay.includes('march madness') || hay.includes('ncaa tournament') || hay.includes('final four') || hay.includes('sweet 16') || hay.includes('elite 8') || (dt >= '2026-03-15' && dt <= '2026-04-08'))) {
+      return {
+        key: 'march_madness', label: 'MARCH MADNESS',
+        badgeCls: 'bg-orange-500/20 border-orange-400/50 text-orange-200',
+        edgeNote: 'March Madness Single-Elimination: Neutral-court shooting variance, tighter whistle/FT rate, and shorter 7-man tournament rotations.',
+        paceAdj: '-3.0 poss', minBoost: '+2.0 min'
+      };
+    }
+    if (hay.includes('nba cup') || hay.includes('emirates cup') || (sp === 'nba' && dt >= '2026-12-08' && dt <= '2026-12-17' && (hay.includes('cup') || hay.includes('las vegas') || hay.includes('semifinal') || hay.includes('final')))) {
+      return {
+        key: 'nba_cup', label: 'NBA CUP',
+        badgeCls: 'bg-amber-500/20 border-amber-400/50 text-amber-200',
+        edgeNote: 'NBA Cup Knockout Edge: Playoff-style defensive intensity, +2.5 star starter minutes, and point-differential tiebreaker motivation.',
+        paceAdj: '-2.2 poss', minBoost: '+2.5 min'
+      };
+    }
+    if (hay.includes('playoff') || hay.includes('conf finals') || hay.includes('nba finals') || hay.includes('super bowl') || hay.includes('wild card') || hay.includes('divisional')) {
+      return {
+        key: 'playoffs', label: 'PLAYOFFS',
+        badgeCls: 'bg-purple-500/20 border-purple-400/50 text-purple-200',
+        edgeNote: 'Playoff Series Mode: 7–8 man rotation tightening, half-court pace drop (-3.5 poss), and heavy star usage concentration.',
+        paceAdj: '-3.5 poss', minBoost: '+3.0 min'
+      };
+    }
+    return null;
+  };
+
+  window.buildTsaTournamentBannerHtml = function (g, sportKey) {
+    const t = window.detectTsaTournament(g, sportKey);
+    if (!t) return '';
+    return `
+      <div class="rounded-xl border border-amber-500/40 bg-gradient-to-r from-amber-950/40 via-slate-900 to-indigo-950/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center gap-2">
+          <span class="rounded-full border px-2 py-0.5 text-[10px] font-black tracking-wide ${t.badgeCls}">${t.label}</span>
+          <span class="text-slate-200 font-medium">${t.edgeNote}</span>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] font-bold text-amber-300 shrink-0">
+          <span>Pace: ${t.paceAdj}</span> &bull; <span>Star Mins: ${t.minBoost}</span>
+        </div>
+      </div>
+    `;
+  };
+})();
