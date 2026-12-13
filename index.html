@@ -2626,21 +2626,12 @@
               <span class="text-cyan-400 font-bold text-[11px] shrink-0">Open Matchup &rarr;</span>
             </div>
 
-            <!-- Centered Two-Sided Teams + Last 5 -->
-            <div class="grid grid-cols-3 items-center text-center gap-2 border-y border-slate-800/80 py-2">
-              <div>
-                <div class="text-base font-extrabold text-white tracking-tight leading-tight">${awDispS}${scoreAwHtml}</div>
-                <div class="text-xs font-semibold text-slate-300 mt-0.5">L5: <span class="text-cyan-300">${awL5}</span></div>
-              </div>
-              <div class="space-y-0.5">
-                <div class="text-[10px] uppercase tracking-wider font-bold text-slate-400">@</div>
-                <div class="inline-block rounded-md bg-slate-800/90 border border-slate-700 px-2 py-0.5 text-[11px] font-bold text-cyan-300">${dkSideStr}</div>
-              </div>
-              <div>
-                <div class="text-base font-extrabold text-white tracking-tight leading-tight">${hmDispS}${scoreHmHtml}</div>
-                <div class="text-xs font-semibold text-slate-300 mt-0.5">L5: <span class="text-cyan-300">${hmL5}</span></div>
-              </div>
-            </div>
+            ${typeof buildTsaSplitBannerHtml === 'function' ? buildTsaSplitBannerHtml({
+              awayCode: awayT, homeCode: homeT, sport: cardSport,
+              awayName: `${awDispS}${scoreAwHtml}`, homeName: `${hmDispS}${scoreHmHtml}`,
+              awaySub: `L5: ${awL5}`, homeSub: `L5: ${hmL5}`,
+              centerSub: dkSideStr, compact: true
+            }) : `<div class="grid grid-cols-3 items-center text-center gap-2 border-y border-slate-800/80 py-2"><div>${awDispS}</div><div>${dkSideStr}</div><div>${hmDispS}</div></div>`}
 
             <!-- Centered Side-by-Side Probabilities -->
             <div class="grid grid-cols-2 gap-2 text-center text-[11px] tabular-nums">
@@ -2763,20 +2754,12 @@
               <span class="text-cyan-400 font-bold text-[11px]">Open Overview &rarr;</span>
             </div>
 
-            <div class="grid grid-cols-3 items-center text-center gap-2 border-y border-slate-800/80 py-2">
-              <div>
-                <div class="text-sm sm:text-base font-extrabold text-white tracking-tight leading-tight">${awDisp}</div>
-                <div class="text-xs font-semibold text-slate-300 mt-0.5">L5: <span class="text-cyan-300">${awL5}</span></div>
-              </div>
-              <div class="space-y-0.5">
-                <div class="text-[10px] uppercase tracking-wider font-bold text-slate-400">@</div>
-                <div class="inline-block rounded-md bg-slate-800/90 border border-slate-700 px-2 py-0.5 text-[11px] font-bold text-cyan-300">${dkLine}</div>
-              </div>
-              <div>
-                <div class="text-sm sm:text-base font-extrabold text-white tracking-tight leading-tight">${hmDisp}</div>
-                <div class="text-xs font-semibold text-slate-300 mt-0.5">L5: <span class="text-cyan-300">${hmL5}</span></div>
-              </div>
-            </div>
+            ${typeof buildTsaSplitBannerHtml === 'function' ? buildTsaSplitBannerHtml({
+              awayCode: awT, homeCode: hmT, sport: sportKey,
+              awayName: awDisp, homeName: hmDisp,
+              awaySub: `L5: ${awL5}`, homeSub: `L5: ${hmL5}`,
+              centerSub: dkLine, compact: true
+            }) : `<div class="grid grid-cols-3 items-center text-center gap-2 border-y border-slate-800/80 py-2"><div><div class="text-sm sm:text-base font-extrabold text-white">${awDisp}</div></div><div>@ ${dkLine}</div><div><div class="text-sm sm:text-base font-extrabold text-white">${hmDisp}</div></div></div>`}
 
             <div class="grid grid-cols-2 gap-2 text-center text-[11px] tabular-nums">
               <div class="rounded-lg bg-slate-950/75 border border-slate-800/80 p-1.5">
@@ -3355,9 +3338,13 @@
       const activeFilter = teamFilter || state.grPropsTeamFilter || 'all';
       state.grPropsTeamFilter = activeFilter;
 
+      const resolvePTeam = (p) => {
+        const raw = String(p.team || (p.badges || '').split('|').pop() || '').trim().toUpperCase();
+        return (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[raw]) || raw;
+      };
       const allPl = typeof getActivePlayers === 'function' ? getActivePlayers() : [];
       const matched = allPl.filter(p => {
-        const pt = String(p.team || '').toUpperCase().trim();
+        const pt = resolvePTeam(p);
         const pm = String(p.matchup || '').toUpperCase();
         const inGame = pt === awayT || pt === homeT || (pm.includes(awayT) && pm.includes(homeT));
         if (!inGame) return false;
@@ -3367,34 +3354,42 @@
       });
 
       const cardsHtml = matched.length ? matched.map(p => {
-        const pt = String(p.team || awayT).toUpperCase().trim();
+        const pt = resolvePTeam(p) || awayT;
         const vis = typeof getTsaTeamVisual === 'function' ? getTsaTeamVisual(pt, sp) : { primary: '#0ea5e9', secondary: '#22d3ee' };
-        const av = typeof buildTsaPlayerAvatarSvg === 'function' ? buildTsaPlayerAvatarSvg(p.name, vis.primary, vis.secondary, 34) : '';
-        const crest = typeof buildTsaTeamCrestSvg === 'function' ? buildTsaTeamCrestSvg(pt, sp, 22) : '';
-        const cats = Array.isArray(p.cats) && p.cats.length ? p.cats : [{ cat: p.stat || 'PTS', line: p.line || '--', mean: p.mean || '--', streak: p.streak || 0, prob: p.tsaProb || p.prob || 80 }];
+        const av = typeof buildTsaPlayerAvatarSvg === 'function' ? buildTsaPlayerAvatarSvg(p.name, vis.primary, vis.secondary, 36) : '';
+        const crest = typeof buildTsaTeamCrestSvg === 'function' ? buildTsaTeamCrestSvg(pt, sp, 26) : '';
+        const cats = Array.isArray(p.cats) && p.cats.length ? p.cats : [];
         return `
-          <div class="rounded-xl border border-slate-800 bg-panel p-4 space-y-3">
-            <div class="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
-              <div class="flex items-center gap-2.5">
+          <div class="rounded-xl border border-slate-800 bg-panel overflow-hidden">
+            <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-800/80" style="background:linear-gradient(135deg, ${vis.primary}cc 0%, #0f172a 94%);">
+              <div class="flex items-center gap-2.5 min-w-0">
                 ${av}
-                <div>
-                  <div class="text-sm font-black text-white">${p.name || 'Player'}</div>
-                  <div class="text-[11px] text-slate-400">${typeof getDisplayTeamName === 'function' ? getDisplayTeamName(pt, sp) : pt} ${p.pos ? '&bull; ' + p.pos : ''}</div>
+                <div class="min-w-0">
+                  <div class="text-sm font-black text-white truncate">${p.name || 'Player'}</div>
+                  <div class="text-[11px] font-semibold text-slate-200/90 truncate">${typeof getDisplayTeamName === 'function' ? getDisplayTeamName(pt, sp) : pt} ${p.pos ? '&bull; ' + p.pos : ''}</div>
                 </div>
               </div>
               ${crest}
             </div>
-            <div class="divide-y divide-slate-800/70 text-[11px] tabular-nums">
+            <div class="p-4 divide-y divide-slate-800/70 text-[11px] tabular-nums">
               ${cats.slice(0, 6).map(c => {
-                const prob = Number(c.prob || c.tsaProb || 75);
+                const thresh = typeof getPropThreshold === 'function' ? getPropThreshold(p.id, c.cat) : (state.threshold || 80);
+                const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null)
+                  ? solvePropAtThreshold(c.mean, c.sd, thresh, c.cat)
+                  : { overLine: c.line || (Number(c.mean) ? (Number(c.mean) - 0.5).toFixed(1) : '--'), overProb: Number(c.prob || c.tsaProb || thresh || 80) };
+                const prob = Number(solved.overProb || 80);
+                const lineVal = solved.overLine;
                 const probCls = prob >= 80 ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/35' : 'text-cyan-300 bg-cyan-500/15 border-cyan-500/35';
-                const propText = `${p.name} Over ${c.line} ${c.cat}`;
+                const propText = `${p.name} Over ${lineVal} ${c.cat}`;
+                const logs = Array.isArray(c.logs) ? c.logs : [];
+                const hits = logs.filter(v => v > Number(lineVal)).length;
                 return `
                   <div class="flex flex-wrap items-center justify-between gap-2 py-2">
                     <div class="flex items-center gap-2">
                       <span class="font-bold text-white">${c.cat}</span>
-                      <span class="rounded bg-slate-900 border border-slate-700 px-2 py-0.5 font-semibold text-cyan-300">Over ${c.line}</span>
-                      <span class="text-slate-400">Avg: <strong class="text-slate-200">${c.mean || '--'}</strong></span>
+                      <span class="rounded bg-slate-900 border border-slate-700 px-2 py-0.5 font-semibold text-cyan-300">Over ${lineVal}</span>
+                      <span class="text-slate-400">Avg: <strong class="text-slate-200">${Number(c.mean || 0).toFixed(1)}</strong></span>
+                      ${logs.length ? `<span class="text-[10px] text-emerald-300 font-semibold">${hits}/${logs.length}</span>` : ''}
                       ${Number(c.streak) >= 4 ? `<span class="rounded bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">${c.streak}G Streak</span>` : ''}
                     </div>
                     <div class="flex items-center gap-2">
@@ -4450,17 +4445,24 @@
       if (typeof getActivePlayers === 'function') {
         try {
           getActivePlayers().forEach(p => {
-            const pt = String(p.team || '').toUpperCase().trim();
+            const rawPt = String(p.team || (p.badges || '').split('|').pop() || '').trim().toUpperCase();
+            const pt = (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[rawPt]) || rawPt;
             if (pt === awayT || pt === homeT) {
-              const probVal = Number(p.tsaProb || p.prob || p.hitRate || 0);
-              if (probVal >= 75) {
-                gamePropsList.push({
-                  player: p.name || p.player,
-                  team: pt,
-                  propLabel: `Over ${p.line || p.threshold || '--'} ${p.stat || p.prop || ''}`.trim(),
-                  prob: probVal
-                });
-              }
+              (p.cats || []).slice(0, 2).forEach(c => {
+                const thresh = typeof getPropThreshold === 'function' ? getPropThreshold(p.id, c.cat) : (state.threshold || 80);
+                const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null)
+                  ? solvePropAtThreshold(c.mean, c.sd, thresh, c.cat)
+                  : null;
+                const probVal = solved ? Number(solved.overProb) : 0;
+                if (probVal >= 75) {
+                  gamePropsList.push({
+                    player: p.name || p.player,
+                    team: pt,
+                    propLabel: `Over ${solved.overLine} ${c.cat}`,
+                    prob: probVal
+                  });
+                }
+              });
             }
           });
           gamePropsList.sort((a, b) => b.prob - a.prob);
@@ -6452,20 +6454,12 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-3 items-center text-center gap-2 border-y border-slate-800/80 py-2.5">
-              <div>
-                <div class="text-base font-extrabold text-white tracking-tight leading-tight">${awDisp}</div>
-                <div class="text-xs font-semibold text-slate-300 mt-0.5">L5: <span class="text-cyan-300">${awL5}</span></div>
-              </div>
-              <div class="space-y-1">
-                <div class="text-[11px] uppercase tracking-wider font-bold text-slate-400">@</div>
-                <div class="inline-block rounded-md bg-slate-800/90 border border-slate-700 px-2 py-0.5 text-xs font-bold text-cyan-300">${dkSideStr}</div>
-              </div>
-              <div>
-                <div class="text-base font-extrabold text-white tracking-tight leading-tight">${hmDisp}</div>
-                <div class="text-xs font-semibold text-slate-300 mt-0.5">L5: <span class="text-cyan-300">${hmL5}</span></div>
-              </div>
-            </div>
+            ${typeof buildTsaSplitBannerHtml === 'function' ? buildTsaSplitBannerHtml({
+              awayCode: awayT, homeCode: homeT, sport: spKey,
+              awayName: awDisp, homeName: hmDisp,
+              awaySub: `L5: ${awL5}`, homeSub: `L5: ${hmL5}`,
+              centerSub: dkSideStr, compact: true
+            }) : `<div class="grid grid-cols-3 items-center text-center gap-2 border-y border-slate-800/80 py-2.5"><div>${awDisp}</div><div>${dkSideStr}</div><div>${hmDisp}</div></div>`}
 
             <div class="grid grid-cols-2 gap-2 text-center text-xs tabular-nums">
               <div class="rounded-lg bg-slate-950/75 border border-slate-800/80 p-2">
@@ -7537,22 +7531,33 @@
             `;
           }).join('');
 
+          const pVis = typeof getTsaTeamVisual === 'function' ? getTsaTeamVisual(pTeam, state.activeSport) : { primary: '#0ea5e9', secondary: '#22d3ee' };
+          const pAv = typeof buildTsaPlayerAvatarSvg === 'function' ? buildTsaPlayerAvatarSvg(p.name, pVis.primary, pVis.secondary, 26) : '';
+          const pCrest = typeof buildTsaTeamCrestSvg === 'function' ? buildTsaTeamCrestSvg(pTeam, state.activeSport, 20) : '';
           return `
-            <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2 space-y-1.5">
-              <div class="flex items-center justify-between gap-1.5">
-                <div class="truncate">
-                  <button type="button" data-prop-expand="${p.id}" class="prop-expand-btn text-left text-[11px] font-bold text-white hover:text-cyan-300 hover:underline underline-offset-2 transition">${idx + 1}. ${p.name}</button>
-                  <span class="ml-1 text-[9px] text-cyan-300">${p.badges || ''}</span>
-                  <span class="ml-1 text-[9px] text-slate-400">N=${p.n}</span>
+            <div class="rounded-lg border border-slate-800 bg-slate-900/60 overflow-hidden space-y-1.5">
+              <div class="flex items-center justify-between gap-1.5 px-2.5 py-2 border-b border-slate-800/80" style="background:linear-gradient(135deg, ${pVis.primary}b8 0%, #0f172a 94%);">
+                <div class="flex items-center gap-2 min-w-0">
+                  ${pAv}
+                  <div class="truncate">
+                    <button type="button" data-prop-expand="${p.id}" class="prop-expand-btn text-left text-[11px] font-extrabold text-white hover:text-cyan-200 hover:underline underline-offset-2 transition">${idx + 1}. ${p.name}</button>
+                    <span class="ml-1 text-[9px] text-slate-200">${p.badges || ''}</span>
+                    <span class="ml-1 text-[9px] text-slate-300">N=${p.n}</span>
+                  </div>
                 </div>
-                ${riskBadge}
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${pCrest}
+                  ${riskBadge}
+                </div>
               </div>
+              <div class="px-2 pb-2 space-y-1.5">
               ${impactBar}
               <div class="space-y-1">${catRows}</div>
               <div class="flex justify-end">
                 <button type="button" data-prop-expand="${p.id}" class="prop-expand-btn text-[9px] font-semibold text-cyan-400 hover:text-cyan-300">
                   Open Full Prop Read &rarr;
                 </button>
+              </div>
               </div>
             </div>
           `;

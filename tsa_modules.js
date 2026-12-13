@@ -507,18 +507,22 @@
             const injText = d.injuries || 'Active rotation synced';
             const hasOut = /out/i.test(injText);
             return `
-              <div class="tsa-stat-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+              <div class="tsa-stat-card rounded-2xl overflow-hidden flex flex-col justify-between gap-3">
                 <div class="space-y-3">
-                  <div class="flex items-start justify-between gap-2">
-                    <div>
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <h3 class="text-base font-black text-white leading-tight">${fullName}</h3>
-                        ${playingToday ? `<span class="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-[9px] font-extrabold text-emerald-300">PLAYING TODAY</span>` : ''}
+                  <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-800/80" style="background:linear-gradient(135deg, ${(typeof getTsaTeamVisual === 'function' ? getTsaTeamVisual(code, _dnaSport).primary : '#0ea5e9')}bb 0%, #0f172a 92%);">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      ${typeof buildTsaTeamCrestSvg === 'function' ? buildTsaTeamCrestSvg(code, _dnaSport, 34) : ''}
+                      <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <h3 class="text-base font-black text-white leading-tight truncate">${fullName}</h3>
+                          ${playingToday ? `<span class="rounded-full bg-emerald-500/25 border border-emerald-400/50 px-2 py-0.5 text-[9px] font-extrabold text-emerald-200">PLAYING TODAY</span>` : ''}
+                        </div>
+                        <div class="text-[11px] text-slate-200/90 mt-0.5">${d.conf || _dnaSport.toUpperCase()}${d.lrk ? ` &bull; ${d.lrk}` : ''}${d.rec ? ` &bull; <span class="text-white font-bold">${d.rec}</span>` : ''}</div>
                       </div>
-                      <div class="text-[11px] text-slate-400 mt-0.5">${d.conf || _dnaSport.toUpperCase()}${d.lrk ? ` &bull; ${d.lrk}` : ''}${d.rec ? ` &bull; <span class="text-slate-200 font-semibold">${d.rec}</span>` : ''}</div>
                     </div>
-                    <span class="rounded-lg bg-cyan-500/10 border border-cyan-500/30 px-2 py-1 text-[10px] font-bold text-cyan-300 shrink-0">${_dnaSport.toUpperCase()}</span>
+                    <span class="rounded-lg bg-slate-950/60 border border-white/15 px-2 py-1 text-[10px] font-bold text-cyan-200 shrink-0">${_dnaSport.toUpperCase()}</span>
                   </div>
+                  <div class="px-4 space-y-3">
 
                   <div class="rounded-xl bg-slate-950/75 border border-slate-800/80 p-2.5 space-y-1">
                     <div class="text-xs font-extrabold text-emerald-300">${dna.style}</div>
@@ -550,9 +554,10 @@
                     <div class="text-slate-200">${[d.pts, d.reb, d.ast, d.tpm].filter(Boolean).join(' &bull; ') || 'Core rotation active'}</div>
                     <div class="${hasOut ? 'text-amber-300 font-semibold' : 'text-emerald-300'}">${hasOut ? 'Attrition Watch: ' : 'Status: '}${injText}</div>
                   </div>
+                  </div>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 px-4 pb-4 pt-2.5">
                   <button type="button" data-dna-ask="${fullName} last 10 games and team efficiency" data-dna-ask-sp="${_dnaSport}" class="dna-ask-btn rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-bold text-cyan-300 hover:bg-cyan-500/20 transition">Ask TSA Lab &rarr;</button>
                   ${playingToday && todayGame ? `<button type="button" data-dna-game="${todayGame.id}" data-dna-game-sp="${_dnaSport}" class="dna-open-game-btn rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-500 transition">Open Matchup Read &rarr;</button>` : `<span class="text-[10px] text-slate-500">${tr.ouLean}</span>`}
                 </div>
@@ -1253,6 +1258,44 @@
       <circle cx="20" cy="20" r="14.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
       <text x="20" y="21" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="Inter,system-ui,sans-serif" font-weight="900" font-size="${fs}" letter-spacing="0.4">${label}</text>
     </svg>`;
+  };
+
+
+  window.buildTsaSplitBannerHtml = function (opts) {
+    const {
+      awayCode, homeCode, sport, awayName, homeName,
+      awaySub, homeSub, centerSub, compact
+    } = opts;
+    const awV = window.getTsaTeamVisual(awayCode, sport);
+    const hmV = window.getTsaTeamVisual(homeCode, sport);
+    const sz = compact ? 28 : 34;
+    const awC = window.buildTsaTeamCrestSvg(awayCode, sport, sz);
+    const hmC = window.buildTsaTeamCrestSvg(homeCode, sport, sz);
+    const awDisp = awayName || awV.name;
+    const hmDisp = homeName || hmV.name;
+    const py = compact ? 'py-2 px-2.5' : 'py-2.5 px-3';
+    return `
+      <div class="grid grid-cols-[1fr_auto_1fr] items-center rounded-xl overflow-hidden border border-slate-800/90">
+        <div class="flex items-center gap-2 ${py} min-w-0" style="background:linear-gradient(135deg, ${awV.primary}c8 0%, #0f172a 95%);">
+          ${awC}
+          <div class="min-w-0 text-left">
+            <div class="text-xs sm:text-sm font-black text-white leading-tight truncate">${awDisp}</div>
+            ${awaySub ? `<div class="text-[10.5px] font-semibold text-slate-200/90 truncate">${awaySub}</div>` : ''}
+          </div>
+        </div>
+        <div class="px-2.5 ${py} text-center bg-slate-950/90 border-x border-slate-800/80 shrink-0">
+          <div class="text-[9px] uppercase tracking-wider font-bold text-slate-400">@</div>
+          <div class="inline-block rounded bg-slate-800/90 border border-slate-700 px-1.5 py-0.5 text-[10.5px] font-bold text-cyan-300 whitespace-nowrap mt-0.5">${centerSub || 'PK'}</div>
+        </div>
+        <div class="flex items-center justify-end gap-2 ${py} min-w-0 text-right" style="background:linear-gradient(225deg, ${hmV.primary}c8 0%, #0f172a 95%);">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-black text-white leading-tight truncate">${hmDisp}</div>
+            ${homeSub ? `<div class="text-[10.5px] font-semibold text-slate-200/90 truncate">${homeSub}</div>` : ''}
+          </div>
+          ${hmC}
+        </div>
+      </div>
+    `;
   };
 
   window.buildTsaPlayerAvatarSvg = function (name, primaryHex, secondaryHex, sizePx) {
