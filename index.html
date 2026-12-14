@@ -11079,6 +11079,28 @@
       return tags.length === 0 || tags.includes(sp);
     }
 
+    let tsaYtSelectedChannel = null;
+    function openYtChannelPage(chName) {
+      tsaYtSelectedChannel = chName || null;
+      renderAdminDashboard();
+    }
+    function formatYtDateLabel(iso) {
+      if (!iso) return 'Recent Slate';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return 'Recent Slate';
+      return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    }
+    function getYtSportCategory(sp) {
+      const u = String(sp || '').toUpperCase();
+      if (['NBA', 'NCAAB', 'WNBA'].includes(u)) return 'Basketball Slate';
+      if (['NFL', 'CFB'].includes(u)) return 'Football Slate';
+      if (u === 'SOCCER') return 'Soccer Slate';
+      return 'Multi-Sport Slate';
+    }
+    function normalizeYtAlias(str) {
+      return String(str || '').replace(/\bPHO\b/gi, 'PHX').replace(/\bBRK\b/gi, 'BKN').replace(/\bWSH\b/gi, 'WAS');
+    }
+
     function rebuildYtConsensus(channelResults) {
       const agg = {};
       (channelResults || []).forEach(cr => {
@@ -11087,10 +11109,13 @@
         const seenInShow = new Set();
         (cr.picks || []).forEach(pk => {
           const sp = pk.sport || 'MULTI';
-          const key = `${sp}__${pk.pickText}`;
+          const normPickText = normalizeYtAlias(pk.pickText);
+          const normTeam = normalizeYtAlias(pk.team).toUpperCase();
+          const normMatchup = normalizeYtAlias(pk.matchup || pk.team || '').toUpperCase();
+          const key = `${sp}__${normPickText}`;
           if (seenInShow.has(key)) return;
           seenInShow.add(key);
-          if (!agg[key]) agg[key] = { sport: sp, matchup: pk.matchup || pk.team || '', pickText: pk.pickText, team: pk.team, market: pk.market, line: pk.line || '', count: 0, showCount: 0, channels: [], shows: [] };
+          if (!agg[key]) agg[key] = { sport: sp, matchup: normMatchup, pickText: normPickText, team: normTeam, market: pk.market, line: pk.line || '', count: 0, showCount: 0, channels: [], shows: [] };
           if (!agg[key].channels.includes(chName)) {
             agg[key].channels.push(chName);
             agg[key].count = agg[key].channels.length;
@@ -11130,17 +11155,46 @@
       };
       renderAdminDashboard();
 
+      const fetchYtBatch = async (chSlice) => {
+        const res = await fetch(`${baseUrl}/api/youtube/consensus?sport=${encodeURIComponent(tsaYtSportFilter || 'ALL')}&channels=${encodeURIComponent(chSlice.join(','))}`);
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        return json;
+      };
+
       let doneCount = 0;
       for (let idx = 0; idx < batches.length; idx++) {
         const batch = batches[idx];
         tsaAdminYtState.progress = `Scanning batch ${idx + 1} of ${batches.length} (${doneCount}/${activeChannels.length} channels)...`;
         renderAdminDashboard();
         try {
-          const res = await fetch(`${baseUrl}/api/youtube/consensus?sport=${encodeURIComponent(tsaYtSportFilter || 'ALL')}&channels=${encodeURIComponent(batch.join(','))}`);
-          const json = await res.json();
-          if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
-          if (Array.isArray(json.channels)) allChannels = allChannels.concat(json.channels);
-          lastMeta = { aiPowered: Boolean(json.aiPowered), model: json.model || 'gemini', updatedAt: json.updatedAt || new Date().toISOString() };
+          let json;
+          try {
+            json = await fetchYtBatch(batch);
+          } catch (firstErr) {
+            tsaAdminYtState.progress = `Retrying batch ${idx + 1} of ${batches.length}...`;
+            renderAdminDashboard();
+            await new Promise(r => setTimeout(r, 800));
+            try {
+              json = await fetchYtBatch(batch);
+            } catch (secondErr) {
+              // Fallback: scan channels in this batch 1-by-1 so 1 slow channel doesn't drop the rest
+              for (const singleCh of batch) {
+                try {
+                  const singleJson = await fetchYtBatch([singleCh]);
+                  if (Array.isArray(singleJson.channels)) allChannels = allChannels.concat(singleJson.channels);
+                  lastMeta = { aiPowered: Boolean(singleJson.aiPowered), model: singleJson.model || 'gemini', updatedAt: singleJson.updatedAt || new Date().toISOString() };
+                } catch (singleErr) {
+                  batchErrors.push(`${String(singleCh).split('|')[0]}: ${singleErr.message || 'timeout'}`);
+                }
+              }
+              json = null;
+            }
+          }
+          if (json) {
+            if (Array.isArray(json.channels)) allChannels = allChannels.concat(json.channels);
+            lastMeta = { aiPowered: Boolean(json.aiPowered), model: json.model || 'gemini', updatedAt: json.updatedAt || new Date().toISOString() };
+          }
         } catch (e) {
           batchErrors.push(`Batch ${idx + 1}: ${e.message || 'timeout'}`);
         }
@@ -11167,7 +11221,7 @@
     }
 
     function getTsaCrossCheckForPick(teamCode, market) {
-      const t = String(teamCode || '').toUpperCase();
+      const t = normalizeYtAlias(teamCode).toUpperCase();
       const all = [
         ...(state.nbaGames || []),
         ...(typeof NFL_SLATE_GAMES_2627 !== 'undefined' ? NFL_SLATE_GAMES_2627 : []),
@@ -11594,17 +11648,22 @@
           ${tsaAdminYtState.data ? (() => {
             const allRows = [];
             (tsaAdminYtState.data.channels || []).forEach(c => {
+              const chClean = String(c.channelTitle || c.handle || '').split('|')[0].trim();
+              const pubAt = c.publishedAt || '';
+              const dateLbl = formatYtDateLabel(pubAt);
               (c.picks || []).forEach(pk => {
                 allRows.push({
                   sport: pk.sport || 'MULTI',
-                  matchup: pk.matchup || pk.team || '',
+                  matchup: normalizeYtAlias(pk.matchup || pk.team || '').toUpperCase(),
                   market: pk.market || 'ML',
-                  team: pk.team || '',
-                  pickText: pk.pickText || '',
+                  team: normalizeYtAlias(pk.team || '').toUpperCase(),
+                  pickText: normalizeYtAlias(pk.pickText || ''),
                   line: pk.line || '',
-                  channel: c.channelTitle || c.handle,
+                  channel: chClean,
                   videoTitle: c.latestVideoTitle || '',
-                  videoUrl: c.videoUrl || ''
+                  videoUrl: c.videoUrl || '',
+                  publishedAt: pubAt,
+                  dateLabel: dateLbl
                 });
               });
             });
@@ -11663,8 +11722,8 @@
             });
 
             const resolveGameKey = (r) => {
-              const mu = String(r.matchup || r.team || '').trim().toUpperCase();
-              const tm = String(r.team || '').trim().toUpperCase();
+              const mu = normalizeYtAlias(r.matchup || r.team || '').trim().toUpperCase();
+              const tm = normalizeYtAlias(r.team || '').trim().toUpperCase();
               const muParts = mu.split(/\s*(?:@|VS)\s*/).filter(Boolean);
               const spList = schedIndex[r.sport] || [];
               const exactSched = spList.find(s => muParts.length >= 2 && s.parts.includes(muParts[0]) && s.parts.includes(muParts[1]));
@@ -11731,7 +11790,7 @@
                             <td class="px-3 py-2"><span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">${cs.sport || 'MULTI'}</span></td>
                             <td class="px-3 py-2 font-extrabold text-white">${cs.pickText} ${cs.line ? `<span class="text-cyan-300">${cs.line}</span>` : ''}${sideTag}</td>
                             <td class="px-3 py-2 whitespace-nowrap"><span class="rounded-full ${cs.count >= 2 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-300'} px-2 py-0.5 text-[10px] font-bold">${cs.count} ch${showBadge}${cs.count >= 3 ? ' &bull; HOT' : ''}</span></td>
-                            <td class="px-3 py-2 text-[11px] text-slate-300">${(cs.channels || []).join(', ')}</td>
+                            <td class="px-3 py-2 text-[11px] text-slate-300">${(cs.channels || []).map(ch => `<button type="button" onclick="openYtChannelPage('${String(ch).replace(/'/g, "\\'")}')" class="underline decoration-cyan-500/50 text-cyan-200 hover:text-white font-semibold">${ch}</button>`).join(', ')}</td>
                             <td class="px-3 py-2 text-right font-bold ${xchk.cls}">${xchk.label}</td>
                           </tr>
                         `;
@@ -11754,6 +11813,120 @@
                     ${mkOpts.map(([k, lbl]) => `<button type="button" onclick="tsaYtMktFilter='${k}'; renderAdminDashboard();" class="rounded-md px-2.5 py-1 text-[11px] font-bold transition ${tsaYtMktFilter === k ? 'bg-emerald-600 text-white' : 'bg-slate-900 border border-slate-700 text-slate-300 hover:bg-slate-800'}">${lbl}</button>`).join('')}
                   </div>
                 </div>
+
+                ${tsaYtSelectedChannel ? (() => {
+                  const chRows = allRows.filter(r => r.channel === tsaYtSelectedChannel);
+                  const byCat = {};
+                  chRows.forEach(r => {
+                    const cat = getYtSportCategory(r.sport);
+                    const league = `${r.sport} Slate`;
+                    const dt = r.dateLabel || 'Recent Slate';
+                    if (!byCat[cat]) byCat[cat] = {};
+                    if (!byCat[cat][league]) byCat[cat][league] = {};
+                    if (!byCat[cat][league][dt]) byCat[cat][league][dt] = [];
+                    byCat[cat][league][dt].push(r);
+                  });
+                  const catOrder = ['Basketball Slate', 'Football Slate', 'Soccer Slate', 'Multi-Sport Slate'];
+                  const sortedCats = Object.keys(byCat).sort((a, b) => catOrder.indexOf(a) - catOrder.indexOf(b));
+                  return `
+                    <div class="rounded-xl border border-rose-500/40 bg-slate-900/80 overflow-hidden">
+                      <div class="px-4 py-3 border-b border-slate-800 bg-rose-950/25 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div class="text-sm font-extrabold text-white">${tsaYtSelectedChannel} &bull; Channel Picks Page</div>
+                          <div class="text-[11px] text-slate-300">${chRows.length} total picks organized by Sport Category, League Slate &amp; Date</div>
+                        </div>
+                        <button type="button" onclick="openYtChannelPage(null)" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700 transition">&larr; Back to Consensus</button>
+                      </div>
+                      <div class="p-4 space-y-4">
+                        ${sortedCats.length === 0 ? '<div class="text-xs text-slate-400">No picks extracted for this channel in the current scan.</div>' : sortedCats.map(cat => `
+                          <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-3">
+                            <div class="text-xs font-extrabold uppercase tracking-wider text-cyan-300">${cat}</div>
+                            ${Object.entries(byCat[cat]).map(([league, datesMap]) => `
+                              <div class="space-y-2 border-l-2 border-cyan-500/40 pl-3">
+                                <div class="text-[11px] font-bold text-white">${league}</div>
+                                ${Object.entries(datesMap).map(([dt, picks]) => `
+                                  <div class="rounded-md border border-slate-800/80 bg-slate-900/50 p-2.5">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                      <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">${dt}</span>
+                                      <span class="text-[10px] text-slate-400">${picks.length} pick${picks.length > 1 ? 's' : ''}</span>
+                                    </div>
+                                    <div class="space-y-1.5">
+                                      ${picks.map(pk => {
+                                        const xchk = getTsaCrossCheckForPick(pk.team, pk.market);
+                                        return `
+                                          <div class="flex flex-wrap items-center justify-between gap-2 text-xs border-t border-slate-800/60 pt-1.5 first:border-t-0 first:pt-0">
+                                            <div>
+                                              <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 mr-1.5">${pk.market}</span>
+                                              <span class="font-bold text-white">${pk.pickText} ${pk.line ? `<span class="text-cyan-300">${pk.line}</span>` : ''}</span>
+                                              <span class="text-[11px] text-slate-400 ml-1.5">(${pk.matchup})</span>
+                                            </div>
+                                            <div class="flex items-center gap-3">
+                                              <span class="text-[11px] font-bold ${xchk.cls}">${xchk.label}</span>
+                                              ${pk.videoUrl ? `<a href="${pk.videoUrl}" target="_blank" rel="noopener" class="text-[10px] text-rose-300 hover:underline">Watch &nearr;</a>` : ''}
+                                            </div>
+                                          </div>
+                                        `;
+                                      }).join('')}
+                                    </div>
+                                  </div>
+                                `).join('')}
+                              </div>
+                            `).join('')}
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  `;
+                })() : ''}
+
+                <!-- Section 1: Channels Organized by Sport Group, League Slate & Date -->
+                ${(() => {
+                  const org = {};
+                  slateFiltered.forEach(r => {
+                    const cat = getYtSportCategory(r.sport);
+                    const league = `${r.sport} Slate`;
+                    const dt = r.dateLabel || 'Recent Slate';
+                    if (!org[cat]) org[cat] = {};
+                    if (!org[cat][league]) org[cat][league] = {};
+                    if (!org[cat][league][dt]) org[cat][league][dt] = {};
+                    org[cat][league][dt][r.channel] = (org[cat][league][dt][r.channel] || 0) + 1;
+                  });
+                  const catOrder = ['Basketball Slate', 'Football Slate', 'Soccer Slate', 'Multi-Sport Slate'];
+                  const cats = Object.keys(org).sort((a, b) => catOrder.indexOf(a) - catOrder.indexOf(b));
+                  if (!cats.length) return '';
+                  return `
+                    <div class="rounded-xl border border-slate-700/80 bg-slate-900/60 overflow-hidden">
+                      <div class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between">
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Section 1 &bull; Channels by Sport, League Slate &amp; Date (Click Any Channel)</span>
+                        <span class="text-[10px] text-slate-400">${cats.length} sport group${cats.length > 1 ? 's' : ''}</span>
+                      </div>
+                      <div class="p-3 grid grid-cols-1 md:grid-cols-3 gap-3">
+                        ${cats.map(cat => `
+                          <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 space-y-2">
+                            <div class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">${cat}</div>
+                            ${Object.entries(org[cat]).map(([league, datesMap]) => `
+                              <div class="space-y-1.5 border-l-2 border-emerald-500/40 pl-2">
+                                <div class="text-[11px] font-bold text-white">${league}</div>
+                                ${Object.entries(datesMap).map(([dt, chCounts]) => `
+                                  <div>
+                                    <div class="text-[10px] text-amber-300 font-semibold mb-1">${dt}</div>
+                                    <div class="flex flex-wrap gap-1">
+                                      ${Object.entries(chCounts).sort((a, b) => b[1] - a[1]).map(([ch, cnt]) => `
+                                        <button type="button" onclick="openYtChannelPage('${String(ch).replace(/'/g, "\\'")}')" class="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:border-cyan-400 hover:text-white transition">
+                                          ${ch} <span class="text-cyan-300 font-bold">(${cnt})</span>
+                                        </button>
+                                      `).join('')}
+                                    </div>
+                                  </div>
+                                `).join('')}
+                              </div>
+                            `).join('')}
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  `;
+                })()}
 
                 <!-- Table 1: Schedule-Anchored Full Slate Game-by-Game Matrix (ML • Spread • Totals per Game) -->
                 <div class="rounded-xl border border-cyan-500/35 bg-slate-900/60 overflow-hidden">
