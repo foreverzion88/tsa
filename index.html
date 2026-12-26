@@ -13213,12 +13213,12 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     nav.querySelectorAll('.sport-tab').forEach(btn => {
       const sp = btn.getAttribute('data-sport');
       if (sp === 'home') btn.textContent = 'TSA Overview';
-      const show = g.items.includes(sp);
+      const inGroup = g.items.includes(sp);
       if (sp === 'admin') {
         const unlocked = (typeof isTsaAdminUnlocked === 'function') ? isTsaAdminUnlocked() : false;
-        btn.classList.toggle('hidden', !(show && unlocked));
+        btn.style.setProperty('display', (inGroup && unlocked) ? '' : 'none', 'important');
       } else {
-        btn.classList.toggle('hidden', !show);
+        btn.style.setProperty('display', inGroup ? '' : 'none', 'important');
       }
     });
     document.querySelectorAll('.tsa33b-group-btn').forEach(b => {
@@ -13227,7 +13227,8 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         (act ? 'bg-emerald-500 text-slate-950 shadow' : 'bg-slate-900 text-slate-200 border border-slate-700 hover:bg-slate-800');
     });
     document.querySelectorAll('.tsa33b-extra-btn').forEach(b => {
-      b.classList.toggle('hidden', !(g.extra && g.extra.includes(b.dataset.extra)));
+      const showExtra = Boolean(g.extra && g.extra.includes(b.dataset.extra));
+      b.style.setProperty('display', showExtra ? '' : 'none', 'important');
     });
   }
 
@@ -13608,9 +13609,27 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     }
   }
 
+  function wrapRenderNav() {
+    if (typeof window.renderNavigation === 'function' && !window.renderNavigation.__tsa33bWrapped) {
+      const origNav = window.renderNavigation;
+      const wrappedNav = function() {
+        const res = origNav.apply(this, arguments);
+        if (typeof state !== 'undefined' && state.activeSport) {
+          activeGroup = detectGroupFromSport(state.activeSport);
+        }
+        applyGroupVisibility();
+        return res;
+      };
+      wrappedNav.__tsa33bWrapped = true;
+      window.renderNavigation = wrappedNav;
+    }
+  }
+
   function init33b() {
     injectTopGroupBar();
+    wrapRenderNav();
     enhanceGameReadModal();
+    setInterval(applyGroupVisibility, 800);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init33b);
   else init33b();
