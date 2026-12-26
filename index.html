@@ -10174,6 +10174,52 @@
       }
     });
 
+    // AllSportsAPI unified backend proxy helpers (Wave 2 22B)
+    window._tsaAllSportsCache = window._tsaAllSportsCache || new Map();
+    window.getTsaBackendBaseUrl = function() {
+      const inp = document.getElementById('oddsBackendUrlInput');
+      return ((inp && inp.value) || (typeof state !== 'undefined' && state.backendUrl) || localStorage.getItem('tsa_odds_backend_url') || 'https://tsa-odds-backend.onrender.com').trim().replace(/\/+$/, '');
+    };
+    window.fetchAllSportsViaBackend = async function(apiPath, opts = {}) {
+      const cleanPath = String(apiPath || '').replace(/^\/+/, '');
+      if (!cleanPath) return null;
+      const ttlMs = Number(opts.ttlMs || 8 * 60 * 1000);
+      const cached = window._tsaAllSportsCache.get(cleanPath);
+      if (!opts.force && cached && (Date.now() - cached.ts) < ttlMs) return cached.data;
+      try {
+        const baseUrl = window.getTsaBackendBaseUrl();
+        const res = await fetch(`${baseUrl}/api/allsports/${cleanPath}`);
+        if (!res.ok) return null;
+        const json = await res.json();
+        if (!json || !json.ok) return null;
+        const payload = json.data || json;
+        window._tsaAllSportsCache.set(cleanPath, { ts: Date.now(), data: payload });
+        return payload;
+      } catch (err) {
+        console.warn('[TSA AllSportsAPI]', cleanPath, err && err.message ? err.message : err);
+        return null;
+      }
+    };
+    window.fetchAllSportsLiveMatches = async function(sport = 'basketball', opts = {}) {
+      const s = String(sport || 'basketball').toLowerCase().trim();
+      const endpoint = (s === 'soccer' || s === 'football')
+        ? 'api/matches/live'
+        : `api/${s}/matches/live`;
+      return window.fetchAllSportsViaBackend(endpoint, opts);
+    };
+    window.checkAllSportsBackendStatus = async function() {
+      try {
+        const baseUrl = window.getTsaBackendBaseUrl();
+        const res = await fetch(`${baseUrl}/api/health`);
+        if (!res.ok) return { ok: false, hasAllSportsKey: false, status: res.status };
+        const health = await res.json();
+        window._tsaBackendHealth = health;
+        return health;
+      } catch (err) {
+        return { ok: false, hasAllSportsKey: false, error: err && err.message ? err.message : String(err) };
+      }
+    };
+
     async function syncLiveOddsFromBackend(silent = false) {
       const inp = document.getElementById('oddsBackendUrlInput');
       const badge = document.getElementById('backendOddsBadge');
