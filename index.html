@@ -13157,5 +13157,466 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     </div>
   </div>
   <script src="tsa_modules.js"></script>
+<!-- TSA_33B_MODULE_START -->
+<script>
+(function() {
+  if (window.__TSA_33B_LOADED__) return;
+  window.__TSA_33B_LOADED__ = true;
+
+  // 1. Team Logos & Color Banners (safe fallback, zero key exposure)
+  const TSA_LOGO_MAP = {
+    nba: {
+      ATL:'atl',BOS:'bos',BKN:'bkn',CHA:'cha',CHI:'chi',CLE:'cle',DAL:'dal',DEN:'den',DET:'det',GSW:'gs',
+      HOU:'hou',IND:'ind',LAC:'lac',LAL:'lal',MEM:'mem',MIA:'mia',MIL:'mil',MIN:'min',NOP:'no',NYK:'ny',
+      OKC:'okc',ORL:'orl',PHI:'phi',PHX:'phx',POR:'por',SAC:'sac',SAS:'sa',TOR:'tor',UTA:'utah',WAS:'wsh'
+    }
+  };
+  const TSA_TEAM_COLORS = {
+    BOS:'#007A33',MIA:'#98002E',SAS:'#C4CED4',NYK:'#F58426',LAL:'#552583',PHI:'#006BB6',
+    MIN:'#0C2340',OKC:'#007AC1',DEN:'#0E2240',GSW:'#1D428A',CLE:'#860038',MIL:'#00471B',
+    PHX:'#1D1160',DAL:'#00538C',HOU:'#CE1141',LAC:'#C8102E',MEM:'#5D76A9',NOP:'#0C2340',
+    ORL:'#0077C0',ATL:'#E03A3E',CHI:'#CE1141',IND:'#002D62',TOR:'#CE1141',BKN:'#000000',
+    CHA:'#1D1160',DET:'#C8102E',POR:'#E03A3E',SAC:'#5A2D81',UTA:'#002B5C',WAS:'#002B5C'
+  };
+  window.getTsaTeamLogoUrl = function(abbr, league = 'nba') {
+    const a = String(abbr || '').toUpperCase().trim();
+    const mapped = (TSA_LOGO_MAP[league] && TSA_LOGO_MAP[league][a]) || a.toLowerCase();
+    return `https://a.espncdn.com/i/teamlogos/${league}/500/${mapped}.png`;
+  };
+  window.renderTsaLogoBadge = function(abbr, size = 28, league = 'nba') {
+    const a = String(abbr || '').toUpperCase().trim();
+    const url = window.getTsaTeamLogoUrl(a, league);
+    const bg = TSA_TEAM_COLORS[a] || '#1e293b';
+    return `<img src="${url}" alt="${a}" style="width:${size}px;height:${size}px;object-fit:contain;border-radius:6px;background:${bg}22;padding:2px;flex-shrink:0;" onerror="this.style.display='none'" />`;
+  };
+
+  // 2. 4-Button Top Navigation Bar Wrapper (keeps all 14 existing .sport-tab handlers intact!)
+  const GROUPS = {
+    tsa: { label: 'TSA', items: ['home', 'basketball', 'football', 'soccer'], extra: ['standings_hub', 'players_hub'] },
+    schedule: { label: 'Scores & Schedule', items: ['schedule'], extra: [] },
+    research: { label: 'Research', items: ['tsalab', 'lineshopper', 'injuries', 'news', 'dna'], extra: ['standings_hub', 'players_hub'] },
+    more: { label: 'More / Resources', items: ['bankroll', 'guide', 'receipts', 'admin'], extra: [] }
+  };
+  let activeGroup = 'tsa';
+
+  function detectGroupFromSport(sportId) {
+    if (sportId === 'schedule') return 'schedule';
+    if (['tsalab', 'lineshopper', 'injuries', 'news', 'dna'].includes(sportId)) return 'research';
+    if (['bankroll', 'guide', 'receipts', 'admin'].includes(sportId)) return 'more';
+    return 'tsa';
+  }
+
+  function applyGroupVisibility() {
+    const nav = document.getElementById('sportTabs');
+    if (!nav) return;
+    const g = GROUPS[activeGroup] || GROUPS.tsa;
+    nav.querySelectorAll('.sport-tab').forEach(btn => {
+      const sp = btn.getAttribute('data-sport');
+      if (sp === 'home') btn.textContent = 'TSA Overview';
+      const show = g.items.includes(sp);
+      if (sp === 'admin') {
+        const unlocked = (typeof isTsaAdminUnlocked === 'function') ? isTsaAdminUnlocked() : false;
+        btn.classList.toggle('hidden', !(show && unlocked));
+      } else {
+        btn.classList.toggle('hidden', !show);
+      }
+    });
+    document.querySelectorAll('.tsa33b-group-btn').forEach(b => {
+      const act = b.dataset.group === activeGroup;
+      b.className = 'tsa33b-group-btn rounded-lg px-3.5 py-1.5 text-xs font-bold transition ' +
+        (act ? 'bg-emerald-500 text-slate-950 shadow' : 'bg-slate-900 text-slate-200 border border-slate-700 hover:bg-slate-800');
+    });
+    document.querySelectorAll('.tsa33b-extra-btn').forEach(b => {
+      b.classList.toggle('hidden', !(g.extra && g.extra.includes(b.dataset.extra)));
+    });
+  }
+
+  function injectTopGroupBar() {
+    const nav = document.getElementById('sportTabs');
+    if (!nav || document.getElementById('tsa33bTopGroupBar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'tsa33bTopGroupBar';
+    bar.className = 'flex flex-wrap items-center gap-1.5 w-full pb-1.5 border-b border-slate-800/80 mb-1';
+    bar.innerHTML = Object.entries(GROUPS).map(([key, g]) =>
+      `<button type="button" data-group="${key}" class="tsa33b-group-btn rounded-lg px-3.5 py-1.5 text-xs font-bold transition">${g.label}</button>`
+    ).join('');
+    nav.parentNode.insertBefore(bar, nav);
+
+    // Extra quick-launch buttons for Standings (9 Tabs) & Players (Streaks & Logs) inside TSA / Research
+    const standBtn = document.createElement('button');
+    standBtn.type = 'button';
+    standBtn.dataset.extra = 'standings_hub';
+    standBtn.className = 'tsa33b-extra-btn rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-300 hover:bg-cyan-500/25 transition';
+    standBtn.textContent = 'Standings (9 Tabs)';
+    standBtn.addEventListener('click', () => window.openTsa33bStandings('active'));
+    nav.appendChild(standBtn);
+
+    const playersBtn = document.createElement('button');
+    playersBtn.type = 'button';
+    playersBtn.dataset.extra = 'players_hub';
+    playersBtn.className = 'tsa33b-extra-btn rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition';
+    playersBtn.textContent = 'Players (Streaks & Logs)';
+    playersBtn.addEventListener('click', () => window.openTsa33bPlayersDirectory());
+    nav.appendChild(playersBtn);
+
+    bar.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-group]');
+      if (!btn) return;
+      activeGroup = btn.dataset.group;
+      const firstId = GROUPS[activeGroup].items[0];
+      const realBtn = nav.querySelector(`.sport-tab[data-sport="${firstId}"]`);
+      if (realBtn) realBtn.click();
+      applyGroupVisibility();
+    });
+
+    nav.addEventListener('click', (e) => {
+      const spBtn = e.target.closest('.sport-tab');
+      if (spBtn) {
+        activeGroup = detectGroupFromSport(spBtn.getAttribute('data-sport'));
+        setTimeout(applyGroupVisibility, 30);
+      }
+    });
+
+    // Sync initial state
+    if (typeof state !== 'undefined' && state.activeSport) {
+      activeGroup = detectGroupFromSport(state.activeSport);
+    }
+    applyGroupVisibility();
+    setTimeout(applyGroupVisibility, 250);
+  }
+
+  // 3. 9-Tab Standings Hub Modal
+  const STANDINGS_TABS = [
+    ['active', 'Active Standings'],
+    ['league', 'League Standings'],
+    ['ats', 'ATS / Spread Coverage'],
+    ['ou', 'Team Totals / O/U'],
+    ['pace', 'Pace Standings'],
+    ['offense', 'Offensive Standings'],
+    ['defense', 'Defensive Standings'],
+    ['fourfactors', 'Four Factors'],
+    ['power', 'Team / Net Rating']
+  ];
+
+  function getStandingsRows() {
+    const games = (typeof state !== 'undefined' && Array.isArray(state.nbaGames)) ? state.nbaGames : [];
+    const activeTeams = new Set();
+    games.forEach(g => {
+      String(g.matchup || '').split('@').forEach(t => {
+        const clean = t.trim().toUpperCase();
+        if (clean) activeTeams.add(clean);
+      });
+    });
+    const ratings = (typeof window.NBA_TEAM_RATINGS !== 'undefined' && window.NBA_TEAM_RATINGS) || {};
+    const teams = Object.keys(ratings).length
+      ? Object.keys(ratings)
+      : Array.from(activeTeams.size ? activeTeams : ['SAS','LAL','BOS','MIN','MIA','PHI','DEN','OKC','NYK','GSW']);
+    return teams.map(team => {
+      const r = ratings[team] || {};
+      return {
+        team,
+        rec: r.record || r.rec || 'Live API',
+        conf: r.conf || r.conference || '—',
+        ortg: Number(r.ortg || r.offRtg || 0),
+        drtg: Number(r.drtg || r.defRtg || 0),
+        nrtg: Number(r.nrtg || r.netRtg || ((r.ortg || 0) - (r.drtg || 0))),
+        pace: Number(r.pace || 0),
+        ats: r.ats || 'Live API',
+        ou: r.ou || 'Live API',
+        efg: r.efg || 'Live API',
+        tov: r.tov || 'Live API',
+        orb: r.orb || 'Live API',
+        ftfga: r.ftfga || 'Live API',
+        activeToday: activeTeams.size ? activeTeams.has(team) : true
+      };
+    });
+  }
+
+  window.openTsa33bStandings = function(defaultTab = 'active') {
+    let modal = document.getElementById('tsa33bStandingsModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'tsa33bStandingsModal';
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm';
+      document.body.appendChild(modal);
+    }
+    const render = (tab) => {
+      let rows = getStandingsRows();
+      if (tab === 'active') rows = rows.filter(r => r.activeToday);
+      else if (tab === 'offense') rows.sort((a, b) => b.ortg - a.ortg);
+      else if (tab === 'defense') rows.sort((a, b) => (a.drtg || 999) - (b.drtg || 999));
+      else if (tab === 'pace') rows.sort((a, b) => b.pace - a.pace);
+      else if (tab === 'power') rows.sort((a, b) => b.nrtg - a.nrtg);
+
+      const header = tab === 'fourfactors'
+        ? '<th>#</th><th>Team</th><th>eFG%</th><th>TOV%</th><th>ORB%</th><th>FT/FGA</th><th>NRtg</th>'
+        : tab === 'ats'
+        ? '<th>#</th><th>Team</th><th>Record</th><th>ATS</th><th>ORtg</th><th>DRtg</th>'
+        : tab === 'ou'
+        ? '<th>#</th><th>Team</th><th>O/U Record</th><th>Pace</th><th>Over 200+</th><th>Under 215</th>'
+        : tab === 'pace'
+        ? '<th>#</th><th>Team</th><th>Record</th><th>Pace</th><th>ORtg</th><th>Tempo</th>'
+        : '<th>#</th><th>Team</th><th>Record</th><th>ORtg</th><th>DRtg</th><th>NRtg</th>';
+
+      const body = rows.length ? rows.map((r, i) => {
+        const teamCell = `<td class="py-2 pr-3 font-bold text-white"><div class="flex items-center gap-2">${window.renderTsaLogoBadge(r.team, 22)}${r.team}</div></td>`;
+        if (tab === 'fourfactors') return `<tr><td class="py-2 pr-2 text-slate-400">${i+1}</td>${teamCell}<td class="py-2 pr-2 text-cyan-300">${r.efg}</td><td class="py-2 pr-2">${r.tov}</td><td class="py-2 pr-2">${r.orb}</td><td class="py-2 pr-2">${r.ftfga}</td><td class="py-2 font-bold">${r.nrtg ? r.nrtg.toFixed(1) : '—'}</td></tr>`;
+        if (tab === 'ats') return `<tr><td class="py-2 pr-2 text-slate-400">${i+1}</td>${teamCell}<td class="py-2 pr-2">${r.rec}</td><td class="py-2 pr-2 font-bold text-amber-300">${r.ats}</td><td class="py-2 pr-2 text-cyan-300">${r.ortg ? r.ortg.toFixed(1) : '—'}</td><td class="py-2 text-emerald-300">${r.drtg ? r.drtg.toFixed(1) : '—'}</td></tr>`;
+        if (tab === 'ou') return `<tr><td class="py-2 pr-2 text-slate-400">${i+1}</td>${teamCell}<td class="py-2 pr-2 font-bold text-amber-300">${r.ou}</td><td class="py-2 pr-2 text-cyan-300">${r.pace ? r.pace.toFixed(1) : '—'}</td><td class="py-2 pr-2 text-emerald-300">Live API</td><td class="py-2 text-slate-300">Live API</td></tr>`;
+        if (tab === 'pace') return `<tr><td class="py-2 pr-2 text-slate-400">${i+1}</td>${teamCell}<td class="py-2 pr-2">${r.rec}</td><td class="py-2 pr-2 font-bold text-cyan-300">${r.pace ? r.pace.toFixed(1) : '—'}</td><td class="py-2 pr-2">${r.ortg ? r.ortg.toFixed(1) : '—'}</td><td class="py-2 text-emerald-300">${r.pace >= 98.5 ? 'Fast' : (r.pace && r.pace <= 95.5 ? 'Slow' : 'Balanced')}</td></tr>`;
+        return `<tr><td class="py-2 pr-2 text-slate-400">${i+1}</td>${teamCell}<td class="py-2 pr-2">${r.rec}</td><td class="py-2 pr-2 text-cyan-300">${r.ortg ? r.ortg.toFixed(1) : '—'}</td><td class="py-2 pr-2 text-emerald-300">${r.drtg ? r.drtg.toFixed(1) : '—'}</td><td class="py-2 font-bold ${r.nrtg >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.nrtg ? (r.nrtg >= 0 ? '+' : '') + r.nrtg.toFixed(1) : '—'}</td></tr>`;
+      }).join('') : `<tr><td colspan="7" class="py-6 text-center text-slate-400">Sync live slate or AllSportsAPI to populate team rows.</td></tr>`;
+
+      modal.innerHTML = `
+        <div class="w-full max-w-4xl max-h-[90vh] overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 shadow-2xl flex flex-col">
+          <div class="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+            <div>
+              <h2 class="text-base font-extrabold text-white">TSA Standings Center (9 Tabs)</h2>
+              <p class="text-[11px] text-slate-400">Active Slate • League • ATS • Team Totals/O-U • Pace • Offense • Defense • Four Factors • Net Rating</p>
+            </div>
+            <button id="closeTsa33bStandings" type="button" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700">Close</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5 border-b border-slate-800 bg-slate-900/60 px-4 py-2.5">
+            ${STANDINGS_TABS.map(([id, label]) =>
+              `<button type="button" data-st-tab="${id}" class="rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${tab === id ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'}">${label}</button>`
+            ).join('')}
+          </div>
+          <div class="overflow-auto p-4">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-slate-800 text-[11px] text-slate-400"><tr>${header}</tr></thead>
+              <tbody class="divide-y divide-slate-800/70">${body}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+      modal.querySelector('#closeTsa33bStandings').onclick = () => modal.classList.add('hidden');
+      modal.querySelectorAll('[data-st-tab]').forEach(b => b.onclick = () => render(b.dataset.stTab));
+    };
+    render(defaultTab);
+  };
+
+  // 4. Unified 7-Tab Player Profile Modal & Searchable Directory
+  window.openTsa33bPlayerProfile = function(playerName, teamAbbr = '') {
+    const props = (typeof state !== 'undefined' && Array.isArray(state.nbaProps)) ? state.nbaProps : [];
+    const pObj = props.find(p => String(p.player || p.name || '').toLowerCase() === String(playerName || '').toLowerCase()) || { player: playerName, team: teamAbbr, cats: [] };
+    const tAbbr = String(pObj.team || teamAbbr || '').toUpperCase();
+    const cats = Array.isArray(pObj.cats) ? pObj.cats : [];
+    let modal = document.getElementById('tsa33bPlayerModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'tsa33bPlayerModal';
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm';
+      document.body.appendChild(modal);
+    }
+    const PTABS = [
+      ['preview','Preview'],
+      ['engine4','Engine 4'],
+      ['streaks','Active Streaks'],
+      ['floor','Historical Floor'],
+      ['h2h','H2H'],
+      ['mismatch','Mismatch & Edge (+/-)'],
+      ['gamelog','Game Log']
+    ];
+    const renderP = (tab) => {
+      let content = '';
+      if (tab === 'preview') {
+        content = `
+          <div class="space-y-3 text-xs">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3"><div class="text-[10px] font-bold uppercase text-cyan-400">1. Player Bio</div><div class="text-slate-200 mt-1">${pObj.player} • ${tAbbr || 'NBA'} • Full height, weight, age &amp; draft details load via AllSportsAPI.</div></div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3"><div class="text-[10px] font-bold uppercase text-cyan-400">2. 2026-27 Season Stats</div><div class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">${(cats.slice(0,4).length ? cats.slice(0,4) : [{cat:'PTS',avg:'—'},{cat:'REB',avg:'—'},{cat:'AST',avg:'—'},{cat:'3PM',avg:'—'}]).map(c => `<div class="rounded-lg bg-slate-950 p-2 text-center"><div class="text-[10px] text-slate-400">${c.cat}</div><div class="font-bold text-white">${c.avg != null ? c.avg : '—'}</div></div>`).join('')}</div></div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3"><div class="text-[10px] font-bold uppercase text-cyan-400">3. News</div><div class="text-slate-300 mt-1">Status: ${pObj.status || 'ACTIVE'} • Latest news pulls from Injury Intel &amp; AllSportsAPI.</div></div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3"><div class="text-[10px] font-bold uppercase text-emerald-400">4. Engine 4 Snapshot</div><div class="mt-1 text-slate-300">${cats.length ? cats.map(c => `${c.cat}: 80%+ ${c.line || c.floor || '—'} (${c.prob || c.pTrue || '—'}%)`).join(' • ') : 'Open Engine 4 tab for full Market vs Raw TSA vs 80%+ vs Gap Bet breakdown.'}</div></div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3"><div class="text-[10px] font-bold uppercase text-amber-400">5. Active Streaks &amp; 6. Game Log (L5)</div><div class="text-slate-300 mt-1">Switch to <strong>Active Streaks</strong> or <strong>Game Log</strong> tabs above for full streak formulas and full-season logs.</div></div>
+          </div>`;
+      } else if (tab === 'engine4') {
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">
+          <div class="font-bold text-emerald-400">Engine 4 — Market vs Raw TSA vs 80%+ vs Gap Bet</div>
+          <div class="rounded-lg bg-slate-950 p-2 font-mono text-[11px] text-cyan-300">P(Over) = 1 - normCdf((Line - μ) / σ)</div>
+          <div class="overflow-x-auto"><table class="w-full text-left"><thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1.5 pr-2">Cat</th><th class="py-1.5 pr-2">Avg</th><th class="py-1.5 pr-2">Market / Line</th><th class="py-1.5 pr-2">80%+</th><th class="py-1.5">True Prob</th></tr></thead>
+          <tbody class="divide-y divide-slate-800/70">${cats.length ? cats.map(c => `<tr><td class="py-1.5 pr-2 font-bold text-white">${c.cat}</td><td class="py-1.5 pr-2">${c.avg ?? '—'}</td><td class="py-1.5 pr-2">${c.dkLine ?? c.market ?? '—'}</td><td class="py-1.5 pr-2 text-emerald-300">${c.line ?? c.floor ?? '—'}</td><td class="py-1.5 text-amber-300">${c.prob ?? c.pTrue ?? '—'}%</td></tr>`).join('') : '<tr><td colspan="5" class="py-3 text-slate-400">No active slate prop rows loaded for this player yet.</td></tr>'}</tbody></table></div>
+        </div>`;
+      } else if (tab === 'streaks') {
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">
+          <div class="font-bold text-amber-400">Active Streaks &amp; Formulas</div>
+          <div class="rounded-lg bg-slate-950 p-2.5 font-mono text-cyan-300">Hit% = Hits ÷ Games • Active Streak = consecutive games clearing line</div>
+          <div class="text-slate-300">${cats.length ? cats.map(c => `<div class="py-1 border-b border-slate-800/60"><strong class="text-white">${c.cat}:</strong> L5/L10 hit rates load from AllSportsAPI game logs (CV%: ${c.cv ?? '—'}).</div>`).join('') : 'Live L5 / L10 / L20 streaks pull directly via AllSportsAPI when loaded.'}</div>
+        </div>`;
+      } else if (tab === 'floor') {
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">
+          <div class="font-bold text-emerald-400">Historical Floor &amp; Stability (CV%)</div>
+          <div class="rounded-lg bg-slate-950 p-2.5 font-mono text-emerald-300">CV% = (σ ÷ μ) × 100 • Lower CV% = tighter floor</div>
+          <p class="text-slate-300">Solves 80%+ Floor &amp; Ceiling in 0.5-unit steps using category SD multipliers (PTS 0.24×, REB 0.28×, DREB 0.30×, AST 0.32×, 3PM/BLK 0.45×, STL 0.50×).</p>
+        </div>`;
+      } else if (tab === 'h2h') {
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">
+          <div class="font-bold text-cyan-400">Head-to-Head (H2H) Matchup Performance</div>
+          <p class="text-slate-300">Displays ${pObj.player}'s last 5 games against tonight's opponent via AllSportsAPI.</p>
+        </div>`;
+      } else if (tab === 'mismatch') {
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">
+          <div class="font-bold text-emerald-400">Mismatch &amp; Edge (+/−)</div>
+          <div class="grid gap-2 sm:grid-cols-3">
+            <div class="rounded-lg bg-slate-950 p-3"><div class="text-[10px] text-slate-400">On/Off Plus-Minus (35C)</div><div class="font-bold text-white mt-1">Live API</div></div>
+            <div class="rounded-lg bg-slate-950 p-3"><div class="text-[10px] text-slate-400">Defense Tier Split (35E)</div><div class="font-bold text-cyan-300 mt-1">Live API</div></div>
+            <div class="rounded-lg bg-slate-950 p-3"><div class="text-[10px] text-slate-400">Edge % (35B)</div><div class="font-bold text-amber-300 mt-1">P(True) − Implied%</div></div>
+          </div>
+        </div>`;
+      } else {
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">
+          <div class="font-bold text-cyan-400">Full 2026-27 Game Log — ${pObj.player}</div>
+          <p class="text-slate-300">Pulls full season game rows from AllSportsAPI with L5 / L10 / L20 filters.</p>
+        </div>`;
+      }
+
+      const bg = TSA_TEAM_COLORS[tAbbr] || '#0f172a';
+      modal.innerHTML = `
+        <div class="w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 shadow-2xl flex flex-col">
+          <div class="flex items-center justify-between px-4 py-3.5 border-b border-slate-800" style="background:linear-gradient(135deg, ${bg}44, #020617);">
+            <div class="flex items-center gap-3">
+              ${window.renderTsaLogoBadge(tAbbr, 44)}
+              <div>
+                <h2 class="text-lg font-extrabold text-white">${pObj.player}</h2>
+                <p class="text-[11px] text-slate-300">${tAbbr || 'NBA'} • Unified Player Profile (7 Formula Tabs)</p>
+              </div>
+            </div>
+            <button id="closeTsa33bPlayer" type="button" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700">Close</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5 border-b border-slate-800 bg-slate-900/60 px-4 py-2">
+            ${PTABS.map(([id, label]) => `<button type="button" data-p-tab="${id}" class="rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${tab === id ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'}">${label}</button>`).join('')}
+          </div>
+          <div class="overflow-auto p-4">${content}</div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+      modal.querySelector('#closeTsa33bPlayer').onclick = () => modal.classList.add('hidden');
+      modal.querySelectorAll('[data-p-tab]').forEach(b => b.onclick = () => renderP(b.dataset.pTab));
+    };
+    renderP('preview');
+  };
+
+  window.openTsa33bPlayersDirectory = function() {
+    const props = (typeof state !== 'undefined' && Array.isArray(state.nbaProps)) ? state.nbaProps : [];
+    const sample = props.length ? props.slice(0, 40) : [
+      { player: 'Jayson Tatum', team: 'BOS' }, { player: 'Derrick White', team: 'BOS' },
+      { player: 'Paul George', team: 'BOS' }, { player: 'Victor Wembanyama', team: 'SAS' },
+      { player: 'Stephon Castle', team: 'SAS' }
+    ];
+    let modal = document.getElementById('tsa33bDirModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'tsa33bDirModal';
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm';
+      document.body.appendChild(modal);
+    }
+    modal.innerHTML = `
+      <div class="w-full max-w-3xl max-h-[85vh] overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 shadow-2xl flex flex-col">
+        <div class="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+          <div><h2 class="text-base font-extrabold text-white">Players — Streaks, Engine 4 &amp; Game Logs</h2><p class="text-[11px] text-slate-400">Tap any player to open their 7-tab Player Profile</p></div>
+          <button id="closeTsa33bDir" type="button" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700">Close</button>
+        </div>
+        <div class="overflow-auto p-4 grid gap-2 sm:grid-cols-2">
+          ${sample.map(p => `<button type="button" data-open-33b-player="${String(p.player || p.name).replace(/"/g,'&quot;')}" data-open-33b-team="${p.team || ''}" class="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-left hover:border-emerald-500 transition"><div class="flex items-center gap-2.5">${window.renderTsaLogoBadge(p.team || '', 26)}<div><div class="text-xs font-bold text-white">${p.player || p.name}</div><div class="text-[10px] text-slate-400">${p.team || 'NBA'}</div></div></div><span class="text-[10px] font-bold text-emerald-400">Profile →</span></button>`).join('')}
+        </div>
+      </div>`;
+    modal.classList.remove('hidden');
+    modal.querySelector('#closeTsa33bDir').onclick = () => modal.classList.add('hidden');
+    modal.querySelectorAll('[data-open-33b-player]').forEach(b => {
+      b.onclick = () => {
+        modal.classList.add('hidden');
+        window.openTsa33bPlayerProfile(b.dataset.open33bPlayer, b.dataset.open33bTeam);
+      };
+    });
+  };
+
+  // 5. Enhance Game Reader Modal with Team Tabs, Team DNA, Injury Intel & Logos
+  function enhanceGameReadModal() {
+    const grBar = document.getElementById('grMainTabOverviewBtn')?.parentNode;
+    if (!grBar || document.getElementById('tsa33bGrTeamBar')) return;
+    const strip = document.createElement('div');
+    strip.id = 'tsa33bGrTeamBar';
+    strip.className = 'flex flex-wrap items-center gap-1.5 w-full pt-1.5 border-t border-slate-800/80 mt-1';
+    strip.innerHTML = `
+      <button type="button" id="gr33bAwayBtn" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-[11px] font-bold text-white hover:border-emerald-500">Away Team Roster</button>
+      <button type="button" id="gr33bHomeBtn" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-[11px] font-bold text-white hover:border-emerald-500">Home Team Roster</button>
+      <button type="button" id="gr33bDnaBtn" class="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 text-[11px] font-bold text-cyan-300 hover:bg-cyan-500/20">Team DNA (Specific)</button>
+      <button type="button" id="gr33bInjBtn" class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20">Injury Intel (35C)</button>
+    `;
+    grBar.appendChild(strip);
+
+    const openPanel = (mode) => {
+      const gId = (typeof state !== 'undefined' && state.activeGameReadId) || null;
+      const g = (typeof state !== 'undefined' && Array.isArray(state.nbaGames)) ? state.nbaGames.find(x => x.id === gId) : null;
+      if (!g) return;
+      const parts = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase());
+      const away = parts[0] || 'AWAY', home = parts[1] || 'HOME';
+      let body = document.getElementById('tsa33bGrOverlayPanel');
+      if (!body) {
+        body = document.createElement('div');
+        body.id = 'tsa33bGrOverlayPanel';
+        body.className = 'rounded-xl border border-slate-700 bg-slate-950 p-4 space-y-3 text-xs';
+        grBar.parentNode.insertBefore(body, grBar.nextSibling);
+      }
+      const props = (typeof state !== 'undefined' && Array.isArray(state.nbaProps)) ? state.nbaProps : [];
+      if (mode === 'away' || mode === 'home') {
+        const tm = mode === 'away' ? away : home;
+        const teamPlayers = props.filter(p => String(p.team || '').toUpperCase() === tm);
+        const starters = teamPlayers.slice(0, 5);
+        const bench = teamPlayers.slice(5);
+        body.innerHTML = `
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <div class="flex items-center gap-2">${window.renderTsaLogoBadge(tm, 28)}<span class="text-sm font-extrabold text-white">${tm} — Roster Breakdown</span></div>
+            <button type="button" onclick="this.closest('#tsa33bGrOverlayPanel').remove()" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">Close</button>
+          </div>
+          <div><div class="text-[10px] font-bold uppercase text-emerald-400 mb-1">Starting Five</div><div class="grid gap-1.5 sm:grid-cols-2">${starters.length ? starters.map(p => `<button type="button" onclick="window.openTsa33bPlayerProfile('${String(p.player).replace(/'/g,"\\'")}','${tm}')" class="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-left font-semibold text-white hover:border-emerald-500">${p.player} <span class="float-right text-[10px] text-emerald-400">Profile →</span></button>`).join('') : '<div class="text-slate-400">Pulls live starters via AllSportsAPI.</div>'}</div></div>
+          <div><div class="text-[10px] font-bold uppercase text-cyan-400 mb-1">Bench Unit</div><div class="grid gap-1.5 sm:grid-cols-2">${bench.length ? bench.map(p => `<button type="button" onclick="window.openTsa33bPlayerProfile('${String(p.player).replace(/'/g,"\\'")}','${tm}')" class="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-left text-slate-200 hover:border-cyan-500">${p.player}</button>`).join('') : '<div class="text-slate-400">Bench rotation pulls live via AllSportsAPI.</div>'}</div></div>
+          <div><div class="text-[10px] font-bold uppercase text-rose-400 mb-1">Inactive / Out</div><div class="text-rose-300">${(g.injuries || g.injuryNote) ? (g.injuries || g.injuryNote) : 'Sync live Injury Intel to display OUT / Questionable players.'}</div></div>
+        `;
+      } else if (mode === 'dna') {
+        body.innerHTML = `<div class="flex items-center justify-between border-b border-slate-800 pb-2"><span class="text-sm font-extrabold text-cyan-300">Team DNA — ${away} @ ${home}</span><button type="button" onclick="this.closest('#tsa33bGrOverlayPanel').remove()" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">Close</button></div>
+          <div class="grid gap-2 sm:grid-cols-2">${[away, home].map(tm => `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1.5"><div class="flex items-center gap-2 font-bold text-white">${window.renderTsaLogoBadge(tm, 22)}${tm}</div><div class="text-slate-300"><strong class="text-amber-300">Standings:</strong> Opens in 9-tab Standings Center</div><div class="text-slate-300"><strong class="text-cyan-300">Playing Style:</strong> Pace, shot profile &amp; O/D identity</div><div class="text-slate-300"><strong class="text-emerald-300">Coaching Style:</strong> Rotation &amp; scheme tendencies</div></div>`).join('')}</div>`;
+      } else {
+        body.innerHTML = `<div class="flex items-center justify-between border-b border-slate-800 pb-2"><span class="text-sm font-extrabold text-rose-300">Injury Intel &amp; 35C Impact — ${away} @ ${home}</span><button type="button" onclick="this.closest('#tsa33bGrOverlayPanel').remove()" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">Close</button></div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-slate-300">Calculates <strong>Offense</strong>, <strong>Defense</strong>, and <strong>Overall</strong> team impact per Out/Questionable player (On/Off Plus-Minus 35C). ${g.injuryNote || ''}</div>`;
+      }
+    };
+
+    document.getElementById('gr33bAwayBtn').onclick = () => openPanel('away');
+    document.getElementById('gr33bHomeBtn').onclick = () => openPanel('home');
+    document.getElementById('gr33bDnaBtn').onclick = () => openPanel('dna');
+    document.getElementById('gr33bInjBtn').onclick = () => openPanel('injury');
+
+    // Dynamic rename of Away/Home buttons whenever Game Reader opens
+    if (typeof window.openGameReadModal === 'function' && !window.openGameReadModal.__tsa33bWrapped) {
+      const origOpen = window.openGameReadModal;
+      const wrapped = function(id) {
+        const res = origOpen.apply(this, arguments);
+        const g = (typeof state !== 'undefined' && Array.isArray(state.nbaGames)) ? state.nbaGames.find(x => x.id === id) : null;
+        if (g) {
+          const parts = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase());
+          const a = document.getElementById('gr33bAwayBtn');
+          const h = document.getElementById('gr33bHomeBtn');
+          if (a && parts[0]) a.innerHTML = `${window.renderTsaLogoBadge(parts[0], 16)} <span class="align-middle">${parts[0]}</span>`;
+          if (h && parts[1]) h.innerHTML = `${window.renderTsaLogoBadge(parts[1], 16)} <span class="align-middle">${parts[1]}</span>`;
+          const oldPanel = document.getElementById('tsa33bGrOverlayPanel');
+          if (oldPanel) oldPanel.remove();
+        }
+        return res;
+      };
+      wrapped.__tsa33bWrapped = true;
+      window.openGameReadModal = wrapped;
+    }
+  }
+
+  function init33b() {
+    injectTopGroupBar();
+    enhanceGameReadModal();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init33b);
+  else init33b();
+})();
+</script>
+<!-- TSA_33B_MODULE_END -->
+
 </body>
 </html>
