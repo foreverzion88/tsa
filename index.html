@@ -13725,12 +13725,27 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       let content = '';
       if (tab === 'preview') {
         const statCards = (cats.slice(0, 4).length ? cats.slice(0, 4) : [{cat:'PTS',mean:null},{cat:'REB',mean:null},{cat:'AST',mean:null},{cat:'3PM',mean:null}]);
-        const streakRows = cats.filter(c => Number(c.streak) >= 3 || (Array.isArray(c.logs) && c.logs.length));
+        const calcLogStreak = (c) => {
+          const logs = Array.isArray(c.logs) ? c.logs.map(Number).filter(n => !isNaN(n)) : [];
+          if (!logs.length) return { streak: Number(c.streak) || 0, hits: 0, total: 0, hitPct: '—', line: '—' };
+          const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null)
+            ? solvePropAtThreshold(c.mean, c.sd, 80, c.cat) : null;
+          const refLine = Number(c.line ?? c.overLine ?? (solved ? solved.overLine : (c.mean != null ? Math.floor(Number(c.mean) * 2) / 2 - 0.5 : 0)));
+          let st = 0;
+          for (let i = logs.length - 1; i >= 0; i--) {
+            if (logs[i] > refLine) st++;
+            else break;
+          }
+          const hits = logs.filter(v => v > refLine).length;
+          return { streak: Math.max(st, Number(c.streak) || 0), hits, total: logs.length, hitPct: ((hits / logs.length) * 100).toFixed(0) + '%', line: refLine };
+        };
+        const streakRows = cats.filter(c => (Array.isArray(c.logs) && c.logs.length) || Number(c.streak) > 0);
         const l5Rows = cats.filter(c => Array.isArray(c.logs) && c.logs.length).slice(0, 4);
         content = `<div class="space-y-2.5 text-xs">
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
             <div class="text-[10px] font-bold uppercase text-cyan-400">1. Bio</div>
             <div class="text-slate-100 font-bold mt-1">${displayName} &bull; ${tAbbr || 'NBA'} ${pObj.pos ? '&bull; ' + pObj.pos : ''} ${pObj.matchup ? '&bull; ' + pObj.matchup : ''}</div>
+            ${!cats.length ? '<div class="mt-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-2.5 py-1.5 text-[11px] text-amber-200">No active slate prop logs are loaded for this player yet (full league roster logs sync via AllSportsAPI).</div>' : ''}
           </div>
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
             <div class="text-[10px] font-bold uppercase text-cyan-400">2. 2026-27 Season Averages</div>
@@ -13751,7 +13766,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           </div>
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
             <div class="text-[10px] font-bold uppercase text-amber-400">4. Active Streaks</div>
-            <div class="mt-1.5 space-y-1">${streakRows.length ? streakRows.slice(0,5).map(c => `<div class="flex items-center justify-between border-b border-slate-800/60 pb-1 last:border-0"><span class="text-slate-200 font-semibold">${c.cat}</span><span class="text-amber-300 font-bold">${Number(c.streak) >= 3 ? c.streak + 'G Streak' : 'Active'}</span></div>`).join('') : '<div class="text-slate-400">No active streaks recorded on current slate.</div>'}</div>
+            <div class="mt-1.5 space-y-1">${streakRows.length ? streakRows.slice(0,5).map(c => `<div class="flex items-center justify-between border-b border-slate-800/60 pb-1 last:border-0"><span class="text-slate-200 font-semibold">${c.cat}</span>${(() => { const s = calcLogStreak(c); return `<span class="text-amber-300 font-bold">${s.streak}G Streak &bull; Over ${s.line} (${s.hits}/${s.total}, ${s.hitPct})</span>`; })()}</div>`).join('') : '<div class="text-slate-400">No active streaks recorded on current slate.</div>'}</div>
           </div>
           <details class="rounded-xl border border-slate-800 bg-slate-900/70 p-3" open>
             <summary class="text-[10px] font-bold uppercase text-cyan-300 cursor-pointer">5. Last 5 Game Log (Click to collapse)</summary>
@@ -13765,13 +13780,41 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           <tbody class="divide-y divide-slate-800/70">${cats.length ? cats.map(c => `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${c.mean != null ? Number(c.mean).toFixed(1) : (c.avg ?? '—')}</td><td class="text-emerald-300">${(typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null) ? solvePropAtThreshold(c.mean, c.sd, (state && state.threshold) || 80, c.cat).overLine : (c.line ?? c.overLine ?? '—')}</td><td class="text-amber-300">${(typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null) ? Number(solvePropAtThreshold(c.mean, c.sd, (state && state.threshold) || 80, c.cat).overProb).toFixed(1) : (c.prob ?? c.tsaProb ?? c.pTrue ?? '—')}%</td></tr>`).join('') : '<tr><td colspan="4" class="py-3 text-slate-400">No active slate props loaded for this player.</td></tr>'}</tbody></table>
         </div>`;
       } else if (tab === 'streaks') {
-        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs"><div class="font-mono text-cyan-300 bg-slate-950 p-2 rounded-lg mb-2">Hit% = Hits ÷ Games • Active Streak = consecutive hits</div>${cats.map(c => {
-          const logs = Array.isArray(c.logs) ? c.logs : [];
-          const cv = (c.mean && c.sd) ? ((Number(c.sd) / Number(c.mean)) * 100).toFixed(1) : (c.cv ?? '—');
-          return `<div class="py-1.5 border-b border-slate-800/60 flex items-center justify-between"><strong class="text-white">${c.cat}</strong><span class="text-slate-300">Streak: <strong class="text-amber-300">${c.streak || 0}G</strong> &bull; CV%: ${cv}% ${logs.length ? '&bull; Logs: ' + logs.length + 'G' : ''}</span></div>`;
-        }).join('') || '<div class="text-slate-400">Live streaks pull via AllSportsAPI.</div>'}</div>`;
+        const calcS = (c) => {
+          const logs = Array.isArray(c.logs) ? c.logs.map(Number).filter(n => !isNaN(n)) : [];
+          if (!logs.length) return { streak: Number(c.streak) || 0, hits: 0, total: 0, hitPct: '—', line: '—' };
+          const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null)
+            ? solvePropAtThreshold(c.mean, c.sd, 80, c.cat) : null;
+          const refLine = Number(c.line ?? c.overLine ?? (solved ? solved.overLine : (c.mean != null ? Math.floor(Number(c.mean) * 2) / 2 - 0.5 : 0)));
+          let st = 0;
+          for (let i = logs.length - 1; i >= 0; i--) { if (logs[i] > refLine) st++; else break; }
+          const hits = logs.filter(v => v > refLine).length;
+          return { streak: Math.max(st, Number(c.streak) || 0), hits, total: logs.length, hitPct: ((hits / logs.length) * 100).toFixed(0) + '%', line: refLine };
+        };
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-1.5">
+          <div class="font-mono text-cyan-300 bg-slate-950 p-2 rounded-lg mb-2">Hit% = Hits ÷ Games • Active Streak = consecutive hits vs. 80%+ Safe Line</div>
+          <table class="w-full text-left tabular-nums"><thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1.5">Cat</th><th class="py-1.5">80%+ Line</th><th class="py-1.5">Streak</th><th class="py-1.5">Hit Rate</th><th class="py-1.5">CV%</th><th class="py-1.5">Logs</th></tr></thead>
+          <tbody class="divide-y divide-slate-800/60">${cats.length ? cats.map(c => {
+            const s = calcS(c);
+            const cv = (c.mean && c.sd) ? ((Number(c.sd) / Number(c.mean)) * 100).toFixed(1) + '%' : (c.cv ?? '—');
+            return `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td class="text-emerald-300">Over ${s.line}</td><td class="font-bold ${s.streak >= 3 ? 'text-amber-300' : 'text-slate-300'}">${s.streak}G</td><td class="text-cyan-300">${s.hits}/${s.total} (${s.hitPct})</td><td class="text-slate-300">${cv}</td><td class="text-slate-400">${s.total}G</td></tr>`;
+          }).join('') : '<tr><td colspan="6" class="py-3 text-slate-400">No active slate logs loaded for this player yet.</td></tr>'}</tbody></table>
+        </div>`;
       } else if (tab === 'floor') {
-        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs"><div class="font-mono text-emerald-300 bg-slate-950 p-2 rounded-lg mb-2">CV% = (σ ÷ μ) × 100 • Lower CV% = tighter floor</div><p class="text-slate-300">Solves 80%+ Floor &amp; Ceiling in 0.5-unit steps (PTS 0.24×, REB 0.28×, DREB 0.30×, AST 0.32×, 3PM/BLK 0.45×, STL 0.50×).</p></div>`;
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">
+          <div class="font-mono text-emerald-300 bg-slate-950 p-2 rounded-lg">CV% = (σ ÷ μ) × 100 • Lower CV% = tighter, safer floor (80%+ solved in 0.5-unit steps)</div>
+          <table class="w-full text-left tabular-nums"><thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1.5">Cat</th><th class="py-1.5">Avg (μ)</th><th class="py-1.5">Median</th><th class="py-1.5">Hist. Floor (Min)</th><th class="py-1.5">80%+ Safe Line</th><th class="py-1.5">Ceiling (Max)</th><th class="py-1.5">CV%</th></tr></thead>
+          <tbody class="divide-y divide-slate-800/60">${cats.length ? cats.map(c => {
+            const logs = Array.isArray(c.logs) ? c.logs.map(Number).filter(n => !isNaN(n)).sort((a,b) => a-b) : [];
+            const med = logs.length ? (logs.length % 2 ? logs[Math.floor(logs.length/2)] : ((logs[logs.length/2-1]+logs[logs.length/2])/2).toFixed(1)) : '—';
+            const minV = logs.length ? logs[0] : '—';
+            const maxV = logs.length ? logs[logs.length-1] : '—';
+            const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null) ? solvePropAtThreshold(c.mean, c.sd, 80, c.cat) : null;
+            const safeLn = solved ? `Over ${solved.overLine} (${Number(solved.overProb).toFixed(0)}%)` : '—';
+            const cv = (c.mean && c.sd) ? ((Number(c.sd) / Number(c.mean)) * 100).toFixed(1) + '%' : '—';
+            return `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${c.mean != null ? Number(c.mean).toFixed(1) : '—'}</td><td class="text-slate-200">${med}</td><td class="text-amber-300 font-semibold">${minV}</td><td class="text-emerald-300 font-bold">${safeLn}</td><td class="text-cyan-300">${maxV}</td><td class="text-slate-300">${cv}</td></tr>`;
+          }).join('') : '<tr><td colspan="7" class="py-3 text-slate-400">No historical logs loaded for this player on tonight\'s slate.</td></tr>'}</tbody></table>
+        </div>`;
       } else if (tab === 'h2h') {
         content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs text-slate-300">Last 5 H2H performance for ${displayName} vs. tonight's opponent loads via AllSportsAPI.</div>`;
       } else if (tab === 'mismatch') {
@@ -13997,12 +14040,23 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           </div>
 
           <div class="grid gap-2.5 sm:grid-cols-2">
-            <div class="rounded-xl border border-cyan-500/30 bg-cyan-950/20 p-3 space-y-1.5">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-400">${tmN} Team DNA</div>
-              <div class="text-slate-200"><strong class="text-amber-300">Standings:</strong> See ${tmN} inside League Standings &amp; Team Tracker</div>
-              <div class="text-slate-200"><strong class="text-cyan-300">Playing Style:</strong> ${g.paceNote || g.styleNote || 'Pace, shot profile &amp; O/D efficiency identity'}</div>
-              <div class="text-slate-200"><strong class="text-emerald-300">Coaching / Script:</strong> ${g.e1Notes ? String(g.e1Notes).slice(0, 160) : 'Rotations, lineups &amp; game script'}</div>
-            </div>
+            ${(() => {
+              const ovD = (typeof getTeamOverviewData === 'function') ? (getTeamOverviewData(tmN) || {}) : {};
+              const pcD = (typeof computeL10TeamPace === 'function') ? (computeL10TeamPace(tmN) || {}) : {};
+              const oN = parseFloat(ovD.ortg), dN = parseFloat(ovD.drtg);
+              const nr = (!isNaN(oN) && !isNaN(dN)) ? (oN - dN >= 0 ? '+' + (oN - dN).toFixed(1) : (oN - dN).toFixed(1)) : '—';
+              return `<div class="rounded-xl border border-cyan-500/30 bg-cyan-950/20 p-3 space-y-1.5">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-400">${tmN} Team DNA</div>
+                <div class="grid grid-cols-3 gap-1.5 text-center my-1">
+                  <div class="rounded bg-slate-950/80 p-1.5"><div class="text-[9px] text-slate-400">ORtg</div><div class="font-bold text-emerald-300">${ovD.ortg ?? '—'}</div></div>
+                  <div class="rounded bg-slate-950/80 p-1.5"><div class="text-[9px] text-slate-400">DRtg</div><div class="font-bold text-indigo-300">${ovD.drtg ?? '—'}</div></div>
+                  <div class="rounded bg-slate-950/80 p-1.5"><div class="text-[9px] text-slate-400">NetRtg</div><div class="font-bold text-white">${nr}</div></div>
+                </div>
+                <div class="text-slate-200"><strong class="text-amber-300">Rank &amp; Record:</strong> ${ovD.leagueRk || '—'} &bull; ${ovD.record || '—'} (L10: ${ovD.l10 || '—'})</div>
+                <div class="text-slate-200"><strong class="text-cyan-300">Style &amp; Shooting:</strong> Pace ${pcD.pace ?? '—'} &bull; PPG ${ovD.ppg ?? '—'} &bull; TS% ${ovD.tsPct ?? '—'} &bull; eFG% ${ovD.efgPct ?? '—'} &bull; 3PM ${ovD.tpm ?? '—'}</div>
+                <div class="text-slate-200"><strong class="text-emerald-300">Coaching / Script:</strong> ${g.e1Notes ? String(g.e1Notes).slice(0, 140) : 'Rotations, lineups &amp; game script'}</div>
+              </div>`;
+            })()}
             <div class="rounded-xl border border-rose-500/30 bg-rose-950/20 p-3 space-y-1.5">
               <div class="text-[10px] font-bold uppercase tracking-wider text-rose-400">${tmN} Injury Intel (Out / 35C Impact)</div>
               ${injList.length
@@ -14018,7 +14072,24 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           if (ov) ov.click();
         };
       } else if (mode === 'dna') {
-        body.innerHTML = `<div class="flex items-center justify-between border-b border-slate-800 pb-2"><span class="text-sm font-extrabold text-cyan-300">Team DNA — ${away} @ ${home}</span><button type="button" id="tsa33bCloseDna" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">&larr; Back</button></div><div class="grid gap-2 sm:grid-cols-2">${[away, home].map(tm => `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1"><div class="flex items-center gap-2 font-bold text-white">${window.renderTsaLogoBadge(tm, 20, leagueLogo)}${tm}</div><div class="text-slate-300"><strong class="text-amber-300">Standings:</strong> See ${tm} in league Standings tab</div><div class="text-slate-300"><strong class="text-cyan-300">Playing Style:</strong> Pace, shot profile &amp; O/D identity</div><div class="text-slate-300"><strong class="text-emerald-300">Coaching Style:</strong> Rotations &amp; scheme</div></div>`).join('')}</div>`;
+        body.innerHTML = `<div class="flex items-center justify-between border-b border-slate-800 pb-2"><span class="text-sm font-extrabold text-cyan-300">Team DNA — ${away} @ ${home}</span><button type="button" id="tsa33bCloseDna" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">&larr; Back</button></div><div class="grid gap-2.5 sm:grid-cols-2">${[away, home].map(tm => {
+          const tN = normAbbr(tm);
+          const ovD = (typeof getTeamOverviewData === 'function') ? (getTeamOverviewData(tN) || {}) : {};
+          const pcD = (typeof computeL10TeamPace === 'function') ? (computeL10TeamPace(tN) || {}) : {};
+          const oN = parseFloat(ovD.ortg), dN = parseFloat(ovD.drtg);
+          const nr = (!isNaN(oN) && !isNaN(dN)) ? (oN - dN >= 0 ? '+' + (oN - dN).toFixed(1) : (oN - dN).toFixed(1)) : '—';
+          return `<div class="rounded-xl border border-cyan-500/30 bg-slate-900/80 p-3.5 space-y-2">
+            <div class="flex items-center justify-between"><div class="flex items-center gap-2 font-extrabold text-white text-sm">${window.renderTsaLogoBadge(tN, 22, leagueLogo)}${tN}</div><span class="text-[11px] font-bold text-amber-300">${ovD.leagueRk || '—'} &bull; ${ovD.record || '—'}</span></div>
+            <div class="grid grid-cols-4 gap-1.5 text-center">
+              <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">ORtg</div><div class="font-bold text-emerald-300">${ovD.ortg ?? '—'}</div></div>
+              <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">DRtg</div><div class="font-bold text-indigo-300">${ovD.drtg ?? '—'}</div></div>
+              <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">NetRtg</div><div class="font-bold text-white">${nr}</div></div>
+              <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">Pace</div><div class="font-bold text-cyan-300">${pcD.pace ?? '—'}</div></div>
+            </div>
+            <div class="text-slate-300"><strong class="text-cyan-300">Box / Efficiency:</strong> PPG ${ovD.ppg ?? '—'} &bull; RPG ${ovD.rpg ?? '—'} &bull; APG ${ovD.apg ?? '—'} &bull; 3PM ${ovD.tpm ?? '—'} &bull; TS% ${ovD.tsPct ?? '—'} &bull; eFG% ${ovD.efgPct ?? '—'} &bull; Stocks ${ovD.stocks ?? '—'}</div>
+            <div class="text-slate-300"><strong class="text-emerald-300">Recent Form:</strong> L10 ${ovD.l10 || '—'}</div>
+          </div>`;
+        }).join('')}</div>`;
         body.querySelector('#tsa33bCloseDna').onclick = () => { hideOverlay(); document.getElementById('grMainTabOverviewBtn')?.click(); };
       } else {
         const awInj = collectTeamInjuries(g, away, awayN, true);
