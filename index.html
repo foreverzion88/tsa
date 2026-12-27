@@ -5970,7 +5970,24 @@
     }
 
     function openGameReadModal(gameId) {
-      const g = getActiveGames().find(item => item.id === gameId);
+      let g = getActiveGames().find(item => item.id === gameId);
+      if (!g && window.__tsaForcedGameReadObj && window.__tsaForcedGameReadObj.id === gameId) {
+        g = window.__tsaForcedGameReadObj;
+      }
+      if (!g) {
+        const pools = [
+          typeof state !== 'undefined' ? (state.nbaGames || []) : [],
+          typeof NFL_SLATE_GAMES_2627 !== 'undefined' ? NFL_SLATE_GAMES_2627 : [],
+          typeof CFB_SLATE_GAMES_2627 !== 'undefined' ? CFB_SLATE_GAMES_2627 : [],
+          typeof SOCCER_SLATE_GAMES_2627 !== 'undefined' ? SOCCER_SLATE_GAMES_2627 : [],
+          typeof NCAAB_SLATE_GAMES_2627 !== 'undefined' ? NCAAB_SLATE_GAMES_2627 : [],
+          typeof WNBA_SLATE_GAMES_2627 !== 'undefined' ? WNBA_SLATE_GAMES_2627 : []
+        ];
+        for (const p of pools) {
+          const hit = p.find(item => item && item.id === gameId);
+          if (hit) { g = hit; break; }
+        }
+      }
       if (!g) return;
 
       state.activeGameReadId = gameId;
@@ -12970,6 +12987,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           else if (sp === 'wnba' && typeof WNBA_SLATE_GAMES_2627 !== 'undefined') WNBA_SLATE_GAMES_2627.unshift(targetG);
         }
         renderAll();
+        window.__tsaForcedGameReadObj = targetG;
         state.gameReadMainTab = 'overview';
         state.gameReadSubTab = 'all';
         openGameReadModal(targetG.id);
@@ -13302,6 +13320,8 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     ['perftracker', 'Player Performance Tracker']
   ];
   let standingsPlayerSort = 'PTS';
+  let standingsPlayerQuery = '';
+  let standingsPlayerTeamFilter = 'ALL';
   let inlineStandingsOpen = false;
   let activeStandingsTab = 'standings';
   let standingsSortCol = 'nrtg';
@@ -13581,6 +13601,21 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         }
       }
 
+      const _allPRowTeams = Array.from(new Set(pRows.map(r => r.team).filter(Boolean))).sort();
+      window.__tsaStandingsPlayerTeams = _allPRowTeams;
+      window.__tsaStandingsPlayerTotal = pRows.length;
+      const _pq = String(standingsPlayerQuery || '').trim().toLowerCase();
+      if (_pq || (standingsPlayerTeamFilter && standingsPlayerTeamFilter !== 'ALL')) {
+        const filteredPRows = pRows.filter(r => {
+          const okT = standingsPlayerTeamFilter === 'ALL' || r.team === standingsPlayerTeamFilter;
+          const okQ = !_pq || String(r.name || '').toLowerCase().includes(_pq) || String(r.team || '').toLowerCase().includes(_pq);
+          return okT && okQ;
+        });
+        pRows.length = 0;
+        pRows.push(...filteredPRows);
+      }
+      window.__tsaStandingsPlayerShown = pRows.length;
+
       pRows.sort((a, b) => {
         const av = isNaN(a[standingsPlayerSort]) ? -9999 : a[standingsPlayerSort];
         const bv = isNaN(b[standingsPlayerSort]) ? -9999 : b[standingsPlayerSort];
@@ -13685,6 +13720,14 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         </div>
 
       </div>
+      ${tab === 'players' ? `<div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2">
+        <input id="tsaPlayerRankSearch" type="text" value="${String(standingsPlayerQuery || '').replace(/"/g,'&quot;')}" placeholder="Search player name (e.g., Isaiah, Nesmith, Curry)..." class="flex-1 min-w-[180px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none" />
+        <select id="tsaPlayerRankTeamSel" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-emerald-500 focus:outline-none">
+          <option value="ALL"${standingsPlayerTeamFilter === 'ALL' ? ' selected' : ''}>All Teams (${(window.__tsaStandingsPlayerTeams || []).length})</option>
+          ${(window.__tsaStandingsPlayerTeams || []).map(tm => `<option value="${tm}"${standingsPlayerTeamFilter === tm ? ' selected' : ''}>${tm}</option>`).join('')}
+        </select>
+        <span class="text-[11px] font-semibold text-slate-400">Showing <strong class="text-emerald-300">${window.__tsaStandingsPlayerShown ?? 0}</strong> of ${window.__tsaStandingsPlayerTotal ?? 0} players</span>
+      </div>` : ''}
       ${isMoved ? movedHtml : `<div class="overflow-x-auto">
         <table class="w-full text-left text-xs tabular-nums">
           <thead class="border-b border-slate-800 text-[10.5px] text-slate-400"><tr>${headHtml}</tr></thead>
@@ -13713,6 +13756,23 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       standingsPlayerSort = b.dataset.psortCol;
       renderInlineStandingsPanel('players');
     });
+    const _prInp = panel.querySelector('#tsaPlayerRankSearch');
+    if (_prInp) {
+      _prInp.addEventListener('input', (e) => {
+        standingsPlayerQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        renderInlineStandingsPanel('players');
+        const nextInp = panel.querySelector('#tsaPlayerRankSearch');
+        if (nextInp) { nextInp.focus(); try { nextInp.setSelectionRange(pos, pos); } catch(_){} }
+      });
+    }
+    const _prSel = panel.querySelector('#tsaPlayerRankTeamSel');
+    if (_prSel) {
+      _prSel.addEventListener('change', (e) => {
+        standingsPlayerTeamFilter = e.target.value;
+        renderInlineStandingsPanel('players');
+      });
+    }
     panel.querySelectorAll('[data-sort-col]').forEach(b => b.onclick = () => {
       const col = b.dataset.sortCol;
       if (standingsSortCol === col) standingsSortDir = (standingsSortDir === 'asc' ? 'desc' : 'asc');
@@ -13927,9 +13987,70 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           }).join('') : '<tr><td colspan="7" class="py-3 text-slate-400">No historical logs loaded for this player on tonight\'s slate.</td></tr>'}</tbody></table>
         </div>`;
       } else if (tab === 'h2h') {
-        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs text-slate-300">Last 5 H2H performance for ${displayName} vs. tonight's opponent loads via AllSportsAPI.</div>`;
+        const recent = Array.isArray(activePObj.recentGames) ? activePObj.recentGames : [];
+        const muStr = String(activePObj.matchup || '');
+        const muParts = muStr.replace(/@|vs\.?/i, ' ').split(/\s+/).map(s => s.replace(/[^A-Z]/gi, '').toUpperCase()).filter(s => s.length >= 2 && s.length <= 4);
+        const oppAbbr = muParts.find(x => x !== tAbbr) || '';
+        const h2hOnly = oppAbbr ? recent.filter(g => String(g.opp || '').toUpperCase() === oppAbbr) : [];
+        const showRows = h2hOnly.length ? h2hOnly : recent;
+        const headerNote = h2hOnly.length
+          ? `Showing ${h2hOnly.length} logged game${h2hOnly.length === 1 ? '' : 's'} for ${displayName} vs. ${oppAbbr}`
+          : (recent.length ? `No recent game vs. ${oppAbbr || 'tonight\'s opponent'} in the last ${recent.length} logged games — showing full L${recent.length} opponent splits.` : `Open a non-slate player or wait for live game logs to view opponent splits for ${displayName}.`);
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 text-xs space-y-2.5">
+          <div class="rounded-lg bg-slate-950 border border-slate-800 px-3 py-1.5 text-[11px] text-cyan-300">${headerNote}</div>
+          ${showRows.length ? `<div class="overflow-x-auto"><table class="w-full text-left tabular-nums text-[11px]">
+            <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1.5 pr-2">Date</th><th class="py-1.5 pr-2">Opp</th><th class="py-1.5 pr-2">Res</th><th class="py-1.5 pr-2 text-right">MIN</th><th class="py-1.5 pr-2 text-right">PTS</th><th class="py-1.5 pr-2 text-right">REB</th><th class="py-1.5 pr-2 text-right">AST</th><th class="py-1.5 pr-2 text-right">3PM</th><th class="py-1.5 pr-2 text-right">BLK</th><th class="py-1.5 pr-2 text-right">STL</th><th class="py-1.5 text-right">PRA</th></tr></thead>
+            <tbody class="divide-y divide-slate-800/60">${showRows.map(g => {
+              const dt = g.date ? String(g.date).slice(5, 10) : '—';
+              const resCls = String(g.result || '').startsWith('W') ? 'text-emerald-300' : (String(g.result || '').startsWith('L') ? 'text-rose-300' : 'text-slate-300');
+              return `<tr><td class="py-1.5 pr-2 text-slate-400 whitespace-nowrap">${dt}</td><td class="py-1.5 pr-2 font-bold text-white whitespace-nowrap">${g.atVs || ''} ${g.opp || '—'}</td><td class="py-1.5 pr-2 ${resCls} whitespace-nowrap">${g.result || ''} ${g.score || ''}</td><td class="py-1.5 pr-2 text-right text-slate-300">${g.min || '—'}</td><td class="py-1.5 pr-2 text-right font-bold text-white">${g.PTS ?? '—'}</td><td class="py-1.5 pr-2 text-right text-slate-200">${g.REB ?? '—'}</td><td class="py-1.5 pr-2 text-right text-slate-200">${g.AST ?? '—'}</td><td class="py-1.5 pr-2 text-right text-cyan-300">${g['3PM'] ?? '—'}</td><td class="py-1.5 pr-2 text-right text-amber-300">${g.BLK ?? '—'}</td><td class="py-1.5 pr-2 text-right text-amber-300">${g.STL ?? '—'}</td><td class="py-1.5 text-right font-semibold text-emerald-300">${g.PRA ?? '—'}</td></tr>`;
+            }).join('')}</tbody>
+          </table></div>` : `<div class="text-slate-400 py-2">No opponent split logs available yet for ${displayName}.</div>`}
+        </div>`;
       } else if (tab === 'mismatch') {
-        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs grid gap-2 sm:grid-cols-3"><div class="rounded-lg bg-slate-950 p-3"><div class="text-[10px] text-slate-400">On/Off +/- (35C)</div><div class="font-bold text-white mt-1">Live API</div></div><div class="rounded-lg bg-slate-950 p-3"><div class="text-[10px] text-slate-400">Defense Tier (35E)</div><div class="font-bold text-cyan-300 mt-1">Live API</div></div><div class="rounded-lg bg-slate-950 p-3"><div class="text-[10px] text-slate-400">Edge % (35B)</div><div class="font-bold text-amber-300 mt-1">P(True) − Implied%</div></div></div>`;
+        const muStr = String(activePObj.matchup || '');
+        const muParts = muStr.replace(/@|vs\.?/i, ' ').split(/\s+/).map(s => s.replace(/[^A-Z]/gi, '').toUpperCase()).filter(s => s.length >= 2 && s.length <= 4);
+        const oppAbbr = muParts.find(x => x !== tAbbr) || '';
+        const tmOv = (typeof getTeamOverviewData === 'function' && tAbbr) ? (getTeamOverviewData(tAbbr) || {}) : {};
+        const oppOv = (typeof getTeamOverviewData === 'function' && oppAbbr) ? (getTeamOverviewData(oppAbbr) || {}) : {};
+        const tmOrtg = parseFloat(tmOv.ortg), oppDrtg = parseFloat(oppOv.drtg);
+        const offEdge = (!isNaN(tmOrtg) && !isNaN(oppDrtg)) ? (tmOrtg - oppDrtg) : NaN;
+        const offEdgeStr = isNaN(offEdge) ? (tmOv.ortg ? `ORtg ${tmOv.ortg}` : '—') : `${offEdge >= 0 ? '+' : ''}${offEdge.toFixed(1)} vs ${oppAbbr}`;
+        const oppRk = parseInt(String(oppOv.leagueRk || '').replace(/[^0-9]/g, ''), 10);
+        const defTier = !isNaN(oppDrtg)
+          ? (oppDrtg >= 115.5 ? { label: 'Soft (Target Over)', cls: 'text-emerald-300' } : (oppDrtg <= 110.5 ? { label: 'Elite (Tough)', cls: 'text-rose-300' } : { label: 'Average Tier', cls: 'text-amber-300' }))
+          : { label: oppAbbr ? `Rank ${oppOv.leagueRk || '—'}` : 'Season Baseline', cls: 'text-cyan-300' };
+        let bestCat = null, bestProb = -1;
+        cats.forEach(c => {
+          const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null) ? solvePropAtThreshold(c.mean, c.sd, 80, c.cat) : null;
+          const pr = solved ? Number(solved.overProb) : (c.prob != null ? Number(c.prob) : NaN);
+          if (!isNaN(pr) && pr > bestProb) { bestProb = pr; bestCat = { cat: c.cat, line: solved ? solved.overLine : (c.line ?? '—'), prob: pr }; }
+        });
+        const edgeVal = bestCat ? +(bestCat.prob - 52.38).toFixed(1) : NaN;
+        const edgeStr = isNaN(edgeVal) ? '—' : `${edgeVal >= 0 ? '+' : ''}${edgeVal}%`;
+        const edgeCls = (!isNaN(edgeVal) && edgeVal >= 10) ? 'text-emerald-300' : ((!isNaN(edgeVal) && edgeVal >= 0) ? 'text-amber-300' : 'text-rose-300');
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-3">
+          <div class="grid gap-2.5 sm:grid-cols-3">
+            <div class="rounded-lg bg-slate-950 border border-slate-800 p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Team Matchup (35C)</div>
+              <div class="font-extrabold text-white text-sm mt-1">${offEdgeStr}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${tAbbr || 'Team'} ORtg ${tmOv.ortg ?? '—'}${oppAbbr ? ` vs ${oppAbbr} DRtg ${oppOv.drtg ?? '—'}` : ''}</div>
+            </div>
+            <div class="rounded-lg bg-slate-950 border border-slate-800 p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Defense Tier (35E)</div>
+              <div class="font-extrabold ${defTier.cls} text-sm mt-1">${defTier.label}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${oppAbbr ? `${oppAbbr} DRtg ${oppOv.drtg ?? '—'} (${oppOv.leagueRk || '—'})` : `${tAbbr || 'Team'} Record ${tmOv.record || '—'} • L10 ${tmOv.l10 || '—'}`}</div>
+            </div>
+            <div class="rounded-lg bg-slate-950 border border-slate-800 p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Model Edge % (35B)</div>
+              <div class="font-extrabold ${edgeCls} text-sm mt-1">${edgeStr}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${bestCat ? `Best: ${bestCat.cat} Over ${bestCat.line} (${bestCat.prob.toFixed(1)}% vs -110)` : 'No prop projections loaded'}</div>
+            </div>
+          </div>
+          <div class="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2 text-[11px] text-slate-300">
+            Edge% = <strong class="text-white">Engine 4 True Prob</strong> &minus; <strong class="text-white">52.4%</strong> standard -110 break-even. Green Defense Tier indicates a softer opponent defense worth targeting for Over props.
+          </div>
+        </div>`;
       } else {
         content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">${cats.filter(c => Array.isArray(c.logs) && c.logs.length).map(c => `<div><div class="font-bold text-white mb-1">${c.cat} (${c.logs.length}G)</div><div class="flex flex-wrap gap-1">${c.logs.map(v => `<span class="rounded bg-slate-950 border border-slate-800 px-1.5 py-0.5 tabular-nums text-slate-200">${v}</span>`).join('')}</div></div>`).join('') || `<div class="text-slate-300">Full 2026-27 game log for ${displayName} loads via AllSportsAPI.</div>`}</div>`;
       }
