@@ -13865,6 +13865,16 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       const raw = String(t || '').trim().toUpperCase();
       return (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[raw]) || raw;
     };
+    const fullPosLabel = (pos) => {
+      const p = String(pos || '').trim().toUpperCase();
+      const map = {
+        PG: 'Point Guard (PG)', SG: 'Shooting Guard (SG)', SF: 'Small Forward (SF)',
+        PF: 'Power Forward (PF)', C: 'Center (C)', G: 'Guard (G)', F: 'Forward (F)',
+        'G-F': 'Guard / Forward (G-F)', 'F-G': 'Forward / Guard (F-G)',
+        'F-C': 'Forward / Center (F-C)', 'C-F': 'Center / Forward (C-F)'
+      };
+      return map[p] || (p ? p : 'Active Player');
+    };
     const cleanName = String(playerName || '').trim().replace(/^(PG|SG|SF|PF|G|F|C|QB|RB|WR|TE|K|DST|GK|DF|MF|FW)\s+/i, '').trim();
     const needle = cleanName.toLowerCase();
     const lastName = needle.split(/\s+/).filter(Boolean).pop() || '';
@@ -13876,7 +13886,9 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     window.__tsaLiveProfileCache = window.__tsaLiveProfileCache || {};
     const cacheKey = `${cleanName.toLowerCase()}|${normT(teamAbbr)}`;
     const liveCached = window.__tsaLiveProfileCache[cacheKey];
-    let activePObj = (Array.isArray(pObj.cats) && pObj.cats.length) ? { ...pObj, ...(liveCached ? { headshot: liveCached.headshot || pObj.headshot, seasonSplits: liveCached.seasonSplits || pObj.seasonSplits, recentGames: liveCached.recentGames || pObj.recentGames, pos: pObj.pos || liveCached.pos } : {}) } : (liveCached || pObj);
+    let activePObj = (Array.isArray(pObj.cats) && pObj.cats.length)
+      ? { ...pObj, ...(liveCached ? { headshot: liveCached.headshot || pObj.headshot, seasonSplits: liveCached.seasonSplits || pObj.seasonSplits, recentGames: liveCached.recentGames || pObj.recentGames, gamesLogged: liveCached.gamesLogged || pObj.gamesLogged, pos: pObj.pos || liveCached.pos } : {}) }
+      : (liveCached || pObj);
     let displayName = activePObj.name || activePObj.player || playerName || 'Player';
     let tAbbr = normT(resolveT(activePObj) || teamAbbr || '');
     let cats = Array.isArray(activePObj.cats) ? activePObj.cats : [];
@@ -13941,6 +13953,9 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       ['floor','Historical Floor'], ['h2h','H2H'], ['mismatch','Mismatch & Edge (+/-)'], ['gamelog','Game Log']
     ];
 
+    const SINGLE_CATS = ['PTS','REB','AST','3PM','BLK','STL'];
+    const COMBO_CATS = ['PR','PA','AR','PRA'];
+
     const getSolved = (c) => {
       const thresh = (typeof state !== 'undefined' && state.threshold) ? state.threshold : 80;
       return (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null)
@@ -13949,44 +13964,89 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
 
     const calcMetrics = (c) => {
       const logs = Array.isArray(c.logs) ? c.logs.map(Number).filter(n => !isNaN(n)) : [];
+      const n = logs.length;
+      const mean = c.mean != null ? Number(c.mean) : (n ? logs.reduce((a, b) => a + b, 0) / n : NaN);
+      let sd = c.sd != null ? Number(c.sd) : NaN;
+      if ((isNaN(sd) || sd === 0) && n >= 2 && !isNaN(mean)) {
+        sd = Math.sqrt(logs.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (n - 1));
+      }
       const solved = getSolved(c);
-      const refLine = Number(solved ? solved.overLine : (c.line ?? c.overLine ?? (c.mean != null ? Math.floor(Number(c.mean) * 2) / 2 - 0.5 : 0)));
+      const refLine = Number(solved ? solved.overLine : (c.line ?? c.overLine ?? (!isNaN(mean) ? Math.floor(mean * 2) / 2 - 0.5 : 0)));
+      const zScore = (!isNaN(mean) && !isNaN(sd) && sd > 0) ? (refLine - mean) / sd : NaN;
       const prob = solved ? Number(solved.overProb) : (c.prob != null ? Number(c.prob) : (c.tsaProb != null ? Number(c.tsaProb) : NaN));
       const sorted = [...logs].sort((a, b) => a - b);
       const med = sorted.length ? (sorted.length % 2 ? sorted[Math.floor(sorted.length / 2)] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : NaN;
       const minV = sorted.length ? sorted[0] : NaN;
       const maxV = sorted.length ? sorted[sorted.length - 1] : NaN;
-      const cv = (c.mean && c.sd) ? ((Number(c.sd) / Number(c.mean)) * 100) : (c.cv != null ? Number(c.cv) : NaN);
+      const cv = (!isNaN(mean) && mean > 0 && !isNaN(sd)) ? (sd / mean) * 100 : (c.cv != null ? Number(c.cv) : NaN);
       let st = 0;
       for (let i = logs.length - 1; i >= 0; i--) { if (logs[i] > refLine) st++; else break; }
       const hits = logs.filter(v => v > refLine).length;
       const l5Avg = logs.length >= 5 ? logs.slice(-5).reduce((a, b) => a + b, 0) / 5 : (logs.length ? logs.reduce((a, b) => a + b, 0) / logs.length : NaN);
       const l10Avg = logs.length ? logs.reduce((a, b) => a + b, 0) / logs.length : NaN;
+      const cushion = !isNaN(med) ? +(med - refLine).toFixed(2) : NaN;
+      const edge = !isNaN(prob) ? +(prob - 52.38).toFixed(1) : NaN;
       return {
-        logs, refLine, prob, med, minV, maxV, cv,
+        logs, mean, sd, zScore, refLine, prob, med, minV, maxV, cv, cushion, edge,
         streak: logs.length ? st : (Number(c.streak) || 0),
-        hits, total: logs.length,
-        hitPct: logs.length ? Math.round((hits / logs.length) * 100) : NaN,
+        hits, total: n,
+        hitPct: n ? Math.round((hits / n) * 100) : NaN,
         l5Avg, l10Avg
       };
     };
 
-    const pickBestE4 = () => {
+    const pickBest = (list) => {
       let best = null;
-      cats.forEach(c => {
+      cats.filter(c => list.includes(String(c.cat || '').toUpperCase())).forEach(c => {
         const m = calcMetrics(c);
         if (isNaN(m.prob)) return;
-        const score = m.prob - (isNaN(m.cv) ? 0 : Math.min(20, m.cv * 0.1));
+        const score = m.prob - (isNaN(m.cv) ? 0 : Math.min(18, m.cv * 0.08));
         if (!best || score > best.score) best = { c, m, score };
       });
       return best;
     };
 
+    const renderPerGameTable = (rows, emptyMsg) => {
+      if (!rows.length) return `<div class="text-slate-400 text-[11px] py-2">${emptyMsg}</div>`;
+      return `<div class="overflow-x-auto"><table class="w-full text-left tabular-nums text-[11px]">
+        <thead class="border-b border-slate-800 text-slate-400">
+          <tr>
+            <th class="py-1.5 pr-2">Date</th><th class="py-1.5 pr-2">Matchup</th><th class="py-1.5 pr-2">Result</th>
+            <th class="py-1.5 pr-2 text-right">MIN</th><th class="py-1.5 pr-2 text-right">PTS</th><th class="py-1.5 pr-2 text-right">REB</th>
+            <th class="py-1.5 pr-2 text-right">AST</th><th class="py-1.5 pr-2 text-right">3PM</th><th class="py-1.5 pr-2 text-right">BLK</th>
+            <th class="py-1.5 pr-2 text-right">STL</th><th class="py-1.5 text-right">PRA</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-800/60">${rows.map(g => {
+          const dt = g.date ? String(g.date).slice(5, 10) : '—';
+          const resCls = String(g.result || '').startsWith('W') ? 'text-emerald-300' : (String(g.result || '').startsWith('L') ? 'text-rose-300' : 'text-slate-300');
+          return `<tr class="hover:bg-slate-900/60">
+            <td class="py-1.5 pr-2 text-slate-400 whitespace-nowrap">${dt}</td>
+            <td class="py-1.5 pr-2 font-bold text-white whitespace-nowrap">${g.atVs || ''} ${g.opp || '—'}</td>
+            <td class="py-1.5 pr-2 ${resCls} whitespace-nowrap">${g.result || ''} ${g.score || ''}</td>
+            <td class="py-1.5 pr-2 text-right text-slate-300">${g.min || '—'}</td>
+            <td class="py-1.5 pr-2 text-right font-bold text-white">${g.PTS ?? '—'}</td>
+            <td class="py-1.5 pr-2 text-right text-slate-200">${g.REB ?? '—'}</td>
+            <td class="py-1.5 pr-2 text-right text-slate-200">${g.AST ?? '—'}</td>
+            <td class="py-1.5 pr-2 text-right text-cyan-300">${g['3PM'] ?? '—'}</td>
+            <td class="py-1.5 pr-2 text-right text-amber-300">${g.BLK ?? '—'}</td>
+            <td class="py-1.5 pr-2 text-right text-amber-300">${g.STL ?? '—'}</td>
+            <td class="py-1.5 text-right font-semibold text-emerald-300">${g.PRA ?? '—'}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>`;
+    };
+
     const renderP = (tab) => {
       const mInfo = findMatchupForTeam(tAbbr);
       const oppAbbr = mInfo ? mInfo.opp : '';
-      const bestE4 = pickBestE4();
+      const bestSingle = pickBest(SINGLE_CATS);
+      const bestCombo = pickBest(COMBO_CATS);
+      const bestOverall = bestSingle || bestCombo;
       const ss = activePObj.seasonSplits || {};
+      const recentGames = Array.isArray(activePObj.recentGames) ? activePObj.recentGames : [];
+      const posFull = fullPosLabel(activePObj.pos);
+
       const getCatMean = (k) => {
         if (ss[k] != null) return Number(ss[k]).toFixed(1);
         const found = cats.find(x => String(x.cat || '').toUpperCase() === k);
@@ -13997,20 +14057,29 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       let content = '';
       if (tab === 'preview') {
         const trendRows = cats.filter(c => Array.isArray(c.logs) && c.logs.length).slice(0, 6);
-        const specCat = cats.filter(c => ['PTS','REB','AST','3PM','STL','BLK'].includes(String(c.cat).toUpperCase()))
-          .map(c => ({ c, m: calcMetrics(c) }))
-          .filter(x => !isNaN(x.m.prob))
-          .sort((a, b) => (b.m.prob - a.m.prob) || ((a.m.cv || 999) - (b.m.cv || 999)))[0];
-        const l5Rows = cats.filter(c => Array.isArray(c.logs) && c.logs.length).slice(0, 5);
+        // Specialty picks are strictly distinct from Engine 4 top probability:
+        // 1) Highest raw volume/scoring/stat leader, 2) Safest Floor (lowest CV%), 3) Hottest Streak / Hit Rate
+        const singleWithM = cats.filter(c => SINGLE_CATS.includes(String(c.cat).toUpperCase())).map(c => ({ c, m: calcMetrics(c) })).filter(x => !isNaN(x.m.mean));
+        const byVolume = [...singleWithM].sort((a, b) => b.m.mean - a.m.mean)[0];
+        const bySafeFloor = [...singleWithM].filter(x => !isNaN(x.m.cv) && x.m.mean > 0).sort((a, b) => a.m.cv - b.m.cv)[0];
+        const byHitStreak = [...singleWithM].filter(x => x.c.cat !== (byVolume && byVolume.c.cat)).sort((a, b) => (b.m.streak - a.m.streak) || ((b.m.hitPct || 0) - (a.m.hitPct || 0)))[0];
+        const specCards = [
+          byVolume ? { role: 'Primary Volume Output', cat: byVolume.c.cat, line: `Avg ${byVolume.m.mean.toFixed(1)} • Med ${isNaN(byVolume.m.med) ? '—' : byVolume.m.med} • Ceil ${isNaN(byVolume.m.maxV) ? '—' : byVolume.m.maxV}`, cls: 'border-cyan-500/35 bg-cyan-950/20 text-cyan-300' } : null,
+          bySafeFloor ? { role: 'Safest Floor (Lowest CV%)', cat: bySafeFloor.c.cat, line: `CV ${bySafeFloor.m.cv.toFixed(1)}% • Floor ${isNaN(bySafeFloor.m.minV) ? '—' : bySafeFloor.m.minV} • Hit ${isNaN(bySafeFloor.m.hitPct) ? '—' : bySafeFloor.m.hitPct + '%'}`, cls: 'border-indigo-500/35 bg-indigo-950/20 text-indigo-300' } : null,
+          byHitStreak ? { role: 'Consistency / Streak Role', cat: byHitStreak.c.cat, line: `${byHitStreak.m.streak}G Streak • ${byHitStreak.m.hits}/${byHitStreak.m.total} (${isNaN(byHitStreak.m.hitPct) ? '—' : byHitStreak.m.hitPct + '%'})`, cls: 'border-amber-500/35 bg-amber-950/20 text-amber-300' } : null
+        ].filter(Boolean);
 
-        content = `<div class="space-y-2.5 text-xs">
+        content = `<div class="space-y-3 text-xs">
           ${!cats.length ? (isLoadingLive
             ? `<div class="rounded-lg border border-cyan-500/40 bg-cyan-950/30 px-3 py-2 text-[11px] text-cyan-200">Loading live 2026-27 stats &amp; game logs for ${displayName}...</div>`
             : `<div class="rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[11px] text-amber-200">${liveFetchErr || 'No active slate prop logs loaded yet.'}</div>`) : ''}
 
           <!-- 1. Regular 2026-27 Season Stats -->
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
-            <div class="flex items-center justify-between"><span class="text-[10px] font-bold uppercase tracking-wider text-cyan-400">1. Regular 2026-27 Season Stats</span><span class="text-[10px] text-slate-400">${activePObj.gamesLogged ? `${activePObj.gamesLogged}G Logged` : (activePObj.matchup || '')}</span></div>
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-400">1. Regular 2026-27 Season Stats</span>
+              <span class="text-[10px] text-slate-300"><strong class="text-white">${posFull}</strong> &bull; ${activePObj.gamesLogged ? `${activePObj.gamesLogged}G Logged` : (activePObj.matchup || '')}</span>
+            </div>
             <div class="grid grid-cols-5 gap-1.5 text-center tabular-nums">
               ${[['PTS', getCatMean('PTS')], ['REB', getCatMean('REB')], ['AST', getCatMean('AST')], ['STL', getCatMean('STL')], ['BLK', getCatMean('BLK')]].map(([l, v]) => `<div class="rounded-lg bg-slate-950 border border-slate-800/80 py-1.5 px-1"><div class="text-[9px] text-slate-400">${l}</div><div class="font-extrabold text-white text-sm">${v}</div></div>`).join('')}
             </div>
@@ -14019,36 +14088,53 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
             </div>
           </div>
 
-          <!-- 2. Latest Trending Performance -->
-          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400 mb-1.5">2. Latest Trending Performance (L5 vs. L10)</div>
-            <div class="flex flex-wrap gap-1.5">${trendRows.length ? trendRows.map(c => {
+          <!-- 2. Latest Trending Performance (Descriptive Cards) -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400">2. Latest Trending Performance (L5 vs. L10 • Streak • Floor • Hit%)</div>
+            ${trendRows.length ? `<div class="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">${trendRows.map(c => {
               const m = calcMetrics(c);
               const diff = m.l5Avg - m.l10Avg;
-              const up = diff >= 0.4;
-              const dn = diff <= -0.4;
-              const cls = up ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : (dn ? 'border-rose-500/40 bg-rose-500/10 text-rose-300' : 'border-slate-700 bg-slate-950 text-slate-300');
-              const arrow = up ? '▲' : (dn ? '▼' : '●');
-              return `<span class="rounded-lg border px-2 py-1 text-[11px] tabular-nums ${cls}"><strong class="text-white">${c.cat}</strong> ${arrow} ${m.l5Avg.toFixed(1)} <span class="opacity-70 text-[10px]">(L10 ${m.l10Avg.toFixed(1)})</span></span>`;
-            }).join('') : '<span class="text-slate-400">Trend arrows appear once game logs finish loading.</span>'}</div>
+              const status = diff >= 0.4 ? { tag: '▲ Heating Up', cls: 'border-emerald-500/40 bg-emerald-950/20 text-emerald-300' } : (diff <= -0.4 ? { tag: '▼ Cooling Off', cls: 'border-rose-500/40 bg-rose-950/20 text-rose-300' } : { tag: '● Steady Form', cls: 'border-slate-700 bg-slate-950 text-slate-300' });
+              return `<div class="rounded-lg border p-2 tabular-nums ${status.cls}">
+                <div class="flex items-center justify-between"><strong class="text-white text-[11px]">${c.cat}</strong><span class="text-[9px] font-bold">${status.tag}</span></div>
+                <div class="text-[11px] text-slate-200 mt-0.5">L5 <strong>${m.l5Avg.toFixed(1)}</strong> vs L10 <strong>${m.l10Avg.toFixed(1)}</strong></div>
+                <div class="text-[10px] text-slate-300 mt-0.5">Streak <strong>${m.streak}G</strong> &bull; Floor <strong>${isNaN(m.minV) ? '—' : m.minV}</strong> / Ceil <strong>${isNaN(m.maxV) ? '—' : m.maxV}</strong></div>
+                <div class="text-[10px] text-slate-400">Hit Rate <strong>${m.hits}/${m.total} (${isNaN(m.hitPct) ? '—' : m.hitPct + '%'})</strong> &bull; CV ${isNaN(m.cv) ? '—' : m.cv.toFixed(1) + '%'}</div>
+              </div>`;
+            }).join('')}</div>` : '<div class="text-slate-400">Trend breakdowns populate once game logs finish loading.</div>'}
           </div>
 
-          <!-- 3 & 4. Category Specialty + Engine 4 Best Category Default -->
-          <div class="grid gap-2.5 sm:grid-cols-2">
-            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-300">3. Best Category Output / Specialty</div>
-              ${specCat ? `<div class="mt-1.5 font-extrabold text-white text-sm">${specCat.c.cat} Specialist</div><div class="text-[11px] text-slate-300 mt-0.5">Avg <strong class="text-cyan-300">${Number(specCat.c.mean).toFixed(1)}</strong> &bull; CV% <strong class="text-amber-300">${isNaN(specCat.m.cv) ? '—' : specCat.m.cv.toFixed(1) + '%'}</strong> &bull; Floor <strong class="text-emerald-300">${isNaN(specCat.m.minV) ? '—' : specCat.m.minV}</strong></div>` : '<div class="text-slate-400 mt-1">Awaiting stat logs</div>'}
-            </div>
-            <div class="rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-3">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">4. Engine 4 Best Category Default</div>
-              ${bestE4 ? `<div class="mt-1.5 font-extrabold text-white text-sm">${bestE4.c.cat} Over ${bestE4.m.refLine} <span class="text-emerald-300">(${bestE4.m.prob.toFixed(1)}%)</span></div><div class="text-[11px] text-slate-300 mt-0.5">Edge vs -110: <strong class="text-amber-300">${(bestE4.m.prob - 52.38 >= 0 ? '+' : '') + (bestE4.m.prob - 52.38).toFixed(1)}%</strong> &bull; Streak <strong class="text-cyan-300">${bestE4.m.streak}G</strong></div>` : '<div class="text-slate-400 mt-1">No active projection yet</div>'}
+          <!-- 3. Player Best Category Output / Specialty (Multi-Category, Distinct from Engine 4) -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-300">3. Player Best Category Output &amp; Role Specialties</div>
+            ${specCards.length ? `<div class="grid gap-2 sm:grid-cols-3">${specCards.map(sc => `<div class="rounded-lg border p-2.5 ${sc.cls}">
+              <div class="text-[9px] uppercase font-bold opacity-90">${sc.role}</div>
+              <div class="font-extrabold text-white text-sm mt-0.5">${sc.cat}</div>
+              <div class="text-[10px] text-slate-200 mt-0.5">${sc.line}</div>
+            </div>`).join('')}</div>` : '<div class="text-slate-400">Awaiting stat logs</div>'}
+          </div>
+
+          <!-- 4. Engine 4 Best Default Picks (SINGLE + COMBO) -->
+          <div class="rounded-xl border border-emerald-500/40 bg-emerald-950/15 p-3 space-y-2">
+            <div class="flex items-center justify-between"><span class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">4. Engine 4 Default Best Picks (Single &amp; Combo)</span><button type="button" data-jump-e4="1" class="text-[10px] font-bold text-cyan-300 hover:underline">View Full Formulas &rarr;</button></div>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <div class="rounded-lg border border-emerald-500/40 bg-slate-950 p-2.5">
+                <div class="text-[9px] uppercase font-bold text-emerald-300">Best Single Category</div>
+                ${bestSingle ? `<div class="mt-0.5 font-extrabold text-white text-sm">${bestSingle.c.cat} Over ${bestSingle.m.refLine} <span class="text-emerald-300">(${bestSingle.m.prob.toFixed(1)}%)</span></div>
+                <div class="text-[10px] text-slate-300 mt-0.5">Z: <strong>${isNaN(bestSingle.m.zScore) ? '—' : bestSingle.m.zScore.toFixed(2)}</strong> &bull; Cushion: <strong>${isNaN(bestSingle.m.cushion) ? '—' : (bestSingle.m.cushion >= 0 ? '+' : '') + bestSingle.m.cushion}</strong> &bull; Edge: <strong class="text-amber-300">${isNaN(bestSingle.m.edge) ? '—' : (bestSingle.m.edge >= 0 ? '+' : '') + bestSingle.m.edge + '%'}</strong></div>` : '<div class="text-slate-400 mt-1">No single projection yet</div>'}
+              </div>
+              <div class="rounded-lg border border-cyan-500/40 bg-slate-950 p-2.5">
+                <div class="text-[9px] uppercase font-bold text-cyan-300">Best Combo Category</div>
+                ${bestCombo ? `<div class="mt-0.5 font-extrabold text-white text-sm">${bestCombo.c.cat} Over ${bestCombo.m.refLine} <span class="text-cyan-300">(${bestCombo.m.prob.toFixed(1)}%)</span></div>
+                <div class="text-[10px] text-slate-300 mt-0.5">Z: <strong>${isNaN(bestCombo.m.zScore) ? '—' : bestCombo.m.zScore.toFixed(2)}</strong> &bull; Cushion: <strong>${isNaN(bestCombo.m.cushion) ? '—' : (bestCombo.m.cushion >= 0 ? '+' : '') + bestCombo.m.cushion}</strong> &bull; Edge: <strong class="text-amber-300">${isNaN(bestCombo.m.edge) ? '—' : (bestCombo.m.edge >= 0 ? '+' : '') + bestCombo.m.edge + '%'}</strong></div>` : '<div class="text-slate-400 mt-1">No combo projection yet</div>'}
+              </div>
             </div>
           </div>
 
-          <!-- 5. Last 5 Game Log -->
-          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-300 mb-1.5">5. Last 5 Game Log</div>
-            <div class="space-y-1.5">${l5Rows.length ? l5Rows.map(c => `<div class="flex items-center justify-between gap-2 text-[11px]"><span class="font-bold text-slate-300 w-10">${c.cat}</span><div class="flex flex-wrap gap-1">${c.logs.slice(-5).map(v => `<span class="rounded bg-slate-950 border border-slate-800 px-1.5 py-0.5 tabular-nums text-white">${v}</span>`).join('')}</div></div>`).join('') : '<div class="text-slate-400">No L5 game log loaded yet.</div>'}</div>
+          <!-- 5. Last 5 Game Log (True Per-Game Table w/ Opponent & Score) -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1.5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">5. Last 5 Game Log (Per Game vs. Opponent)</div>
+            ${renderPerGameTable(recentGames.slice(0, 5), 'Game-by-game opponent box scores load once v8 backend returns recentGames.')}
           </div>
 
           <!-- 6. Player Performance Tracker -->
@@ -14058,19 +14144,49 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
               <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1 pr-2">Cat</th><th class="py-1 pr-2">Line</th><th class="py-1 pr-2">Streak</th><th class="py-1 pr-2 text-right">Avg</th><th class="py-1 pr-2 text-right">Med</th><th class="py-1 pr-2 text-right">Floor</th><th class="py-1 pr-2 text-right">Ceil</th><th class="py-1 pr-2 text-right">Hit%</th><th class="py-1 text-right">CV%</th></tr></thead>
               <tbody class="divide-y divide-slate-800/60">${cats.length ? cats.map(c => {
                 const m = calcMetrics(c);
-                return `<tr><td class="py-1 pr-2 font-bold text-white">${c.cat}</td><td class="py-1 pr-2 text-emerald-300">O ${m.refLine}</td><td class="py-1 pr-2 font-bold ${m.streak >= 3 ? 'text-amber-300' : 'text-slate-300'}">${m.streak}G</td><td class="py-1 pr-2 text-right text-slate-200">${c.mean != null ? Number(c.mean).toFixed(1) : '—'}</td><td class="py-1 pr-2 text-right text-slate-300">${isNaN(m.med) ? '—' : m.med}</td><td class="py-1 pr-2 text-right text-amber-300">${isNaN(m.minV) ? '—' : m.minV}</td><td class="py-1 pr-2 text-right text-cyan-300">${isNaN(m.maxV) ? '—' : m.maxV}</td><td class="py-1 pr-2 text-right text-cyan-300">${isNaN(m.hitPct) ? '—' : `${m.hits}/${m.total} (${m.hitPct}%)`}</td><td class="py-1 text-right text-slate-400">${isNaN(m.cv) ? '—' : m.cv.toFixed(1) + '%'}</td></tr>`;
+                return `<tr><td class="py-1 pr-2 font-bold text-white">${c.cat}</td><td class="py-1 pr-2 text-emerald-300">O ${m.refLine}</td><td class="py-1 pr-2 font-bold ${m.streak >= 3 ? 'text-amber-300' : 'text-slate-300'}">${m.streak}G</td><td class="py-1 pr-2 text-right text-slate-200">${isNaN(m.mean) ? '—' : m.mean.toFixed(1)}</td><td class="py-1 pr-2 text-right text-slate-300">${isNaN(m.med) ? '—' : m.med}</td><td class="py-1 pr-2 text-right text-amber-300">${isNaN(m.minV) ? '—' : m.minV}</td><td class="py-1 pr-2 text-right text-cyan-300">${isNaN(m.maxV) ? '—' : m.maxV}</td><td class="py-1 pr-2 text-right text-cyan-300">${isNaN(m.hitPct) ? '—' : `${m.hits}/${m.total} (${m.hitPct}%)`}</td><td class="py-1 text-right text-slate-400">${isNaN(m.cv) ? '—' : m.cv.toFixed(1) + '%'}</td></tr>`;
               }).join('') : '<tr><td colspan="9" class="py-2 text-slate-400">No tracked rows loaded yet.</td></tr>'}</tbody>
             </table></div>
           </div>
         </div>`;
       } else if (tab === 'engine4') {
-        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">
-          <div class="font-mono text-[11px] text-cyan-300 bg-slate-950 p-2 rounded-lg">P(Over) = 1 - normCdf((Line - μ) / σ)</div>
-          <table class="w-full text-left"><thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1.5">Cat</th><th class="py-1.5">Avg (μ)</th><th class="py-1.5">Line</th><th class="py-1.5">True Prob</th></tr></thead>
-          <tbody class="divide-y divide-slate-800/70">${cats.length ? cats.map(c => {
+        content = `<div class="space-y-3 text-xs">
+          <div class="rounded-xl border border-cyan-500/35 bg-slate-900/80 p-3 space-y-1.5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Engine 4 (V4.5) Full Formula Stack</div>
+            <div class="grid gap-1 sm:grid-cols-2 font-mono text-[10.5px] text-slate-200">
+              <div class="rounded bg-slate-950 px-2 py-1"><strong>μ</strong> = (Σ xᵢ) ÷ N</div>
+              <div class="rounded bg-slate-950 px-2 py-1"><strong>σ</strong> = √(Σ (xᵢ − μ)² ÷ (N − 1)) <span class="text-slate-400">(ddof=1)</span></div>
+              <div class="rounded bg-slate-950 px-2 py-1"><strong>CV%</strong> = (σ ÷ μ) × 100</div>
+              <div class="rounded bg-slate-950 px-2 py-1"><strong>Z-Score</strong> = (Line − μ) ÷ σ</div>
+              <div class="rounded bg-slate-950 px-2 py-1 text-emerald-300"><strong>P(Over)</strong> = 1 − normCdf(Z-Score) <span class="text-slate-400">(≥ 80%)</span></div>
+              <div class="rounded bg-slate-950 px-2 py-1"><strong>Cushion</strong> = True Median − Line</div>
+              <div class="rounded bg-slate-950 px-2 py-1"><strong>P_implied (-110)</strong> = 110 ÷ 210 = 52.38%</div>
+              <div class="rounded bg-slate-950 px-2 py-1 text-amber-300"><strong>Edge%</strong> = P(Over) − P_implied</div>
+            </div>
+          </div>
+          ${cats.length ? `<div class="grid gap-2.5 sm:grid-cols-2">${cats.map(c => {
             const m = calcMetrics(c);
-            return `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${c.mean != null ? Number(c.mean).toFixed(1) : (c.avg ?? '—')}</td><td class="text-emerald-300">${m.refLine}</td><td class="text-amber-300">${isNaN(m.prob) ? '—' : m.prob.toFixed(1)}%</td></tr>`;
-          }).join('') : '<tr><td colspan="4" class="py-3 text-slate-400">No active slate props loaded for this player.</td></tr>'}</tbody></table>
+            const ok80 = !isNaN(m.prob) && m.prob >= 80;
+            const badgeCls = ok80 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-slate-800 text-slate-300 border-slate-700';
+            return `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1.5 tabular-nums">
+              <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                <div class="font-extrabold text-white text-sm">${c.cat} <span class="text-emerald-300 text-xs font-bold">Over ${m.refLine}</span></div>
+                <span class="rounded border px-1.5 py-0.5 text-[10px] font-bold ${badgeCls}">${isNaN(m.prob) ? '—' : m.prob.toFixed(1) + '%'}${ok80 ? ' ✓' : ''}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1 text-[10.5px]">
+                <div class="rounded bg-slate-950 px-2 py-1"><div class="text-slate-400 text-[9px]">Avg (μ)</div><div class="font-bold text-white">${isNaN(m.mean) ? '—' : m.mean.toFixed(2)}</div></div>
+                <div class="rounded bg-slate-950 px-2 py-1"><div class="text-slate-400 text-[9px]">True Med</div><div class="font-bold text-slate-200">${isNaN(m.med) ? '—' : m.med}</div></div>
+                <div class="rounded bg-slate-950 px-2 py-1"><div class="text-slate-400 text-[9px]">Std Dev (σ)</div><div class="font-bold text-slate-200">${isNaN(m.sd) ? '—' : m.sd.toFixed(2)}</div></div>
+                <div class="rounded bg-slate-950 px-2 py-1"><div class="text-slate-400 text-[9px]">Z-Score</div><div class="font-bold text-cyan-300">${isNaN(m.zScore) ? '—' : m.zScore.toFixed(2)}</div></div>
+                <div class="rounded bg-slate-950 px-2 py-1"><div class="text-slate-400 text-[9px]">Cushion</div><div class="font-bold ${m.cushion >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${isNaN(m.cushion) ? '—' : (m.cushion >= 0 ? '+' : '') + m.cushion}</div></div>
+                <div class="rounded bg-slate-950 px-2 py-1"><div class="text-slate-400 text-[9px]">Edge vs -110</div><div class="font-bold text-amber-300">${isNaN(m.edge) ? '—' : (m.edge >= 0 ? '+' : '') + m.edge + '%'}</div></div>
+                <div class="rounded bg-slate-950 px-2 py-1"><div class="text-slate-400 text-[9px]">Floor (Min)</div><div class="font-bold text-amber-300">${isNaN(m.minV) ? '—' : m.minV}</div></div>
+                <div class="rounded bg-slate-950 px-2 py-1"><div class="text-slate-400 text-[9px]">Ceiling</div><div class="font-bold text-cyan-300">${isNaN(m.maxV) ? '—' : m.maxV}</div></div>
+                <div class="rounded bg-slate-950 px-2 py-1"><div class="text-slate-400 text-[9px]">CV%</div><div class="font-bold text-slate-200">${isNaN(m.cv) ? '—' : m.cv.toFixed(1) + '%'}</div></div>
+              </div>
+              <div class="text-[10px] text-slate-300 pt-1"><strong>Streak:</strong> ${m.streak}G &bull; <strong>Hit Rate:</strong> ${m.hits}/${m.total} (${isNaN(m.hitPct) ? '—' : m.hitPct + '%'}) &bull; <strong>Logs:</strong> [${m.logs.join(', ')}]</div>
+            </div>`;
+          }).join('')}</div>` : '<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-slate-400">No active slate props loaded for this player.</div>'}
         </div>`;
       } else if (tab === 'streaks') {
         content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-1.5">
@@ -14088,7 +14204,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           <tbody class="divide-y divide-slate-800/60">${cats.length ? cats.map(c => {
             const m = calcMetrics(c);
             const safeLn = !isNaN(m.prob) ? `Over ${m.refLine} (${m.prob.toFixed(0)}%)` : '—';
-            return `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${c.mean != null ? Number(c.mean).toFixed(1) : '—'}</td><td class="text-slate-200">${isNaN(m.med) ? '—' : m.med}</td><td class="text-amber-300 font-semibold">${isNaN(m.minV) ? '—' : m.minV}</td><td class="text-emerald-300 font-bold">${safeLn}</td><td class="text-cyan-300">${isNaN(m.maxV) ? '—' : m.maxV}</td><td class="text-slate-300">${isNaN(m.cv) ? '—' : m.cv.toFixed(1) + '%'}</td></tr>`;
+            return `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${isNaN(m.mean) ? '—' : m.mean.toFixed(1)}</td><td class="text-slate-200">${isNaN(m.med) ? '—' : m.med}</td><td class="text-amber-300 font-semibold">${isNaN(m.minV) ? '—' : m.minV}</td><td class="text-emerald-300 font-bold">${safeLn}</td><td class="text-cyan-300">${isNaN(m.maxV) ? '—' : m.maxV}</td><td class="text-slate-300">${isNaN(m.cv) ? '—' : m.cv.toFixed(1) + '%'}</td></tr>`;
           }).join('') : '<tr><td colspan="7" class="py-3 text-slate-400">No historical logs loaded for this player yet.</td></tr>'}</tbody></table>
         </div>`;
       } else if (tab === 'h2h') {
@@ -14111,9 +14227,11 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
             .catch(() => { oppStarterLoading = false; });
         }
 
-        const recent = Array.isArray(activePObj.recentGames) ? activePObj.recentGames : [];
-        const h2hOnly = oppAbbr ? recent.filter(g => String(g.opp || '').toUpperCase() === oppAbbr) : [];
-        const showRows = h2hOnly.length ? h2hOnly : recent;
+        const h2hOnly = oppAbbr ? recentGames.filter(g => String(g.opp || '').toUpperCase() === oppAbbr) : [];
+        const showRows = h2hOnly.length ? h2hOnly : recentGames;
+        const wCount = showRows.filter(g => String(g.result || '').startsWith('W')).length;
+        const lCount = showRows.filter(g => String(g.result || '').startsWith('L')).length;
+        const avgRow = (k) => showRows.length ? (showRows.reduce((a, g) => a + (Number(g[k]) || 0), 0) / showRows.length).toFixed(1) : '—';
 
         const oppCatMean = (k) => {
           if (!oppStarterCache || !Array.isArray(oppStarterCache.cats)) return NaN;
@@ -14125,6 +14243,9 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           return f && f.mean != null ? Number(f.mean) : NaN;
         };
 
+        const wins = ['PTS','REB','AST','3PM','BLK','STL'].filter(k => !isNaN(myCatMean(k)) && !isNaN(oppCatMean(k)) && myCatMean(k) > oppCatMean(k));
+        const losses = ['PTS','REB','AST','3PM','BLK','STL'].filter(k => !isNaN(myCatMean(k)) && !isNaN(oppCatMean(k)) && myCatMean(k) < oppCatMean(k));
+
         content = `<div class="space-y-3 text-xs">
           ${oppAbbr ? `<div class="rounded-xl border border-cyan-500/30 bg-cyan-950/20 p-3 space-y-2">
             <div class="flex items-center justify-between"><span class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">${oppAbbr} Starting Five Matchup (${mInfo.matchup})</span><span class="text-[10px] text-slate-400">Click any starter to preview</span></div>
@@ -14132,14 +14253,14 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
               const isPrim = idx === primaryIdx;
               const safe = st.name.replace(/'/g, "\\'");
               return `<button type="button" onclick="window.openTsa33bPlayerProfile('${safe}','${oppAbbr}')" class="rounded-lg border p-2 text-left transition ${isPrim ? 'border-emerald-500 bg-emerald-950/35' : 'border-slate-700 bg-slate-950 hover:border-cyan-500/50'}">
-                ${isPrim ? '<div class="text-[8px] font-extrabold uppercase text-emerald-300 mb-0.5">Primary Matchup</div>' : `<div class="text-[9px] text-slate-400 mb-0.5">${st.pos || 'Starter'}</div>`}
+                ${isPrim ? '<div class="text-[8px] font-extrabold uppercase text-emerald-300 mb-0.5">Primary Matchup</div>' : `<div class="text-[9px] text-slate-400 mb-0.5">${fullPosLabel(st.pos).split(' (')[0]}</div>`}
                 <div class="font-bold text-white text-[11px] leading-tight">${st.name}${st.statusTag ? ` <span class="text-[9px] text-amber-300">(${st.statusTag})</span>` : ''}</div>
               </button>`;
             }).join('') : `<div class="col-span-5 text-slate-400 text-[11px]">No starting five posted yet for ${oppAbbr}.</div>`}</div>
           </div>` : `<div class="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-[11px] text-slate-300">No active matchup scheduled for ${tAbbr || 'this player'} right now — showing L10 opponent splits below.</div>`}
 
           ${primaryOpp ? `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Side-by-Side Primary Matchup: ${displayName} (${tAbbr}) vs. ${primaryOpp.name} (${oppAbbr})</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Side-by-Side Primary Matchup: ${displayName} (${posFull}) vs. ${primaryOpp.name} (${fullPosLabel(primaryOpp.pos)})</div>
             ${oppStarterLoading ? `<div class="text-cyan-300 text-[11px]">Loading live stats for ${primaryOpp.name}...</div>` : `<div class="overflow-x-auto"><table class="w-full text-center tabular-nums text-[11px]">
               <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1 text-left">Player</th><th>PTS</th><th>REB</th><th>AST</th><th>3PM</th><th>BLK</th><th>STL</th><th>PRA</th></tr></thead>
               <tbody class="divide-y divide-slate-800/60">
@@ -14147,34 +14268,36 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
                 <tr><td class="py-1.5 text-left font-bold text-cyan-300">${primaryOpp.name}</td>${['PTS','REB','AST','3PM','BLK','STL','PRA'].map(k => { const v = oppCatMean(k); return `<td>${isNaN(v) ? '—' : v.toFixed(1)}</td>`; }).join('')}</tr>
                 <tr class="bg-slate-950/60"><td class="py-1.5 text-left text-[10px] font-bold text-slate-400">Edge (+/-)</td>${['PTS','REB','AST','3PM','BLK','STL','PRA'].map(k => { const a = myCatMean(k), b = oppCatMean(k); if (isNaN(a) || isNaN(b)) return '<td class="text-slate-500">—</td>'; const d = a - b; return `<td class="font-bold ${d > 0 ? 'text-emerald-300' : (d < 0 ? 'text-rose-300' : 'text-slate-300')}">${d > 0 ? '+' : ''}${d.toFixed(1)}</td>`; }).join('')}</tr>
               </tbody>
-            </table></div>`}
+            </table></div>
+            <div class="rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 text-[11px] text-slate-200 leading-relaxed">
+              <strong class="text-emerald-300">Matchup Read:</strong> ${wins.length ? `${displayName} holds statistical advantages in <strong>${wins.join(', ')}</strong>` : `${displayName} projects even/trailing on raw averages`}${losses.length ? `, while <strong>${primaryOpp.name}</strong> counters in <strong>${losses.join(', ')}</strong>` : ''}.${primaryOpp.statusTag ? ` Note: ${primaryOpp.name} carries a <strong>${primaryOpp.statusTag}</strong> injury flag — monitor status 15 min pre-tip.` : ''}
+            </div>`}
           </div>` : ''}
 
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-300">${h2hOnly.length ? `Past H2H Games vs. ${oppAbbr} (${h2hOnly.length})` : `Recent L${showRows.length} Opponent Splits`}</div>
-            ${showRows.length ? `<div class="overflow-x-auto"><table class="w-full text-left tabular-nums text-[11px]">
-              <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1 pr-2">Date</th><th class="py-1 pr-2">Opp</th><th class="py-1 pr-2">Res</th><th class="py-1 pr-2 text-right">MIN</th><th class="py-1 pr-2 text-right">PTS</th><th class="py-1 pr-2 text-right">REB</th><th class="py-1 pr-2 text-right">AST</th><th class="py-1 pr-2 text-right">3PM</th><th class="py-1 pr-2 text-right">BLK</th><th class="py-1 pr-2 text-right">STL</th><th class="py-1 text-right">PRA</th></tr></thead>
-              <tbody class="divide-y divide-slate-800/60">${showRows.map(g => {
-                const dt = g.date ? String(g.date).slice(5, 10) : '—';
-                const resCls = String(g.result || '').startsWith('W') ? 'text-emerald-300' : (String(g.result || '').startsWith('L') ? 'text-rose-300' : 'text-slate-300');
-                return `<tr><td class="py-1 pr-2 text-slate-400 whitespace-nowrap">${dt}</td><td class="py-1 pr-2 font-bold text-white whitespace-nowrap">${g.atVs || ''} ${g.opp || '—'}</td><td class="py-1 pr-2 ${resCls} whitespace-nowrap">${g.result || ''} ${g.score || ''}</td><td class="py-1 pr-2 text-right text-slate-300">${g.min || '—'}</td><td class="py-1 pr-2 text-right font-bold text-white">${g.PTS ?? '—'}</td><td class="py-1 pr-2 text-right text-slate-200">${g.REB ?? '—'}</td><td class="py-1 pr-2 text-right text-slate-200">${g.AST ?? '—'}</td><td class="py-1 pr-2 text-right text-cyan-300">${g['3PM'] ?? '—'}</td><td class="py-1 pr-2 text-right text-amber-300">${g.BLK ?? '—'}</td><td class="py-1 pr-2 text-right text-amber-300">${g.STL ?? '—'}</td><td class="py-1 text-right font-semibold text-emerald-300">${g.PRA ?? '—'}</td></tr>`;
-              }).join('')}</tbody>
-            </table></div>` : `<div class="text-slate-400 py-2">No recent game splits available yet for ${displayName}.</div>`}
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">${h2hOnly.length ? `Past H2H Games vs. ${oppAbbr} (${h2hOnly.length}G)` : `Recent L${showRows.length} Opponent Splits`}</span>
+              ${showRows.length ? `<span class="text-[10px] text-cyan-300 font-semibold">${wCount}-${lCount} Record &bull; Avg ${avgRow('PTS')} PTS / ${avgRow('REB')} REB / ${avgRow('AST')} AST / ${avgRow('PRA')} PRA</span>` : ''}
+            </div>
+            ${renderPerGameTable(showRows, `No recent game splits available yet for ${displayName}.`)}
           </div>
         </div>`;
       } else if (tab === 'mismatch') {
         const tmOv = (typeof getTeamOverviewData === 'function' && tAbbr) ? (getTeamOverviewData(tAbbr) || {}) : {};
         const oppOv = (typeof getTeamOverviewData === 'function' && oppAbbr) ? (getTeamOverviewData(oppAbbr) || {}) : {};
+        const tmPace = (typeof computeL10TeamPace === 'function' && tAbbr) ? (computeL10TeamPace(tAbbr) || {}) : {};
+        const oppPace = (typeof computeL10TeamPace === 'function' && oppAbbr) ? (computeL10TeamPace(oppAbbr) || {}) : {};
         const tmOrtg = parseFloat(tmOv.ortg), oppDrtg = parseFloat(oppOv.drtg);
         const offEdge = (!isNaN(tmOrtg) && !isNaN(oppDrtg)) ? (tmOrtg - oppDrtg) : NaN;
         const offEdgeStr = isNaN(offEdge) ? (tmOv.ortg ? `ORtg ${tmOv.ortg}` : '—') : `${offEdge >= 0 ? '+' : ''}${offEdge.toFixed(1)} vs ${oppAbbr}`;
         const defTier = !isNaN(oppDrtg)
           ? (oppDrtg >= 115.5 ? { label: 'Soft (Target Over)', cls: 'text-emerald-300' } : (oppDrtg <= 110.5 ? { label: 'Elite (Tough)', cls: 'text-rose-300' } : { label: 'Average Tier', cls: 'text-amber-300' }))
           : { label: oppAbbr ? `Rank ${oppOv.leagueRk || '—'}` : 'Season Baseline', cls: 'text-cyan-300' };
-        const edgeVal = bestE4 ? +(bestE4.m.prob - 52.38).toFixed(1) : NaN;
+        const edgeVal = bestOverall ? bestOverall.m.edge : NaN;
         const edgeStr = isNaN(edgeVal) ? '—' : `${edgeVal >= 0 ? '+' : ''}${edgeVal}%`;
         const edgeCls = (!isNaN(edgeVal) && edgeVal >= 10) ? 'text-emerald-300' : ((!isNaN(edgeVal) && edgeVal >= 0) ? 'text-amber-300' : 'text-rose-300');
-        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-3">
+        const tmFf = tmOv.ff || {}, oppFf = oppOv.ff || {};
+        content = `<div class="space-y-3 text-xs">
           <div class="grid gap-2.5 sm:grid-cols-3">
             <div class="rounded-lg bg-slate-950 border border-slate-800 p-3">
               <div class="text-[10px] uppercase tracking-wider text-slate-400">Team Matchup (35C)</div>
@@ -14187,17 +14310,38 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
               <div class="text-[10px] text-slate-400 mt-0.5">${oppAbbr ? `${oppAbbr} DRtg ${oppOv.drtg ?? '—'} (${oppOv.leagueRk || '—'})` : `${tAbbr || 'Team'} Record ${tmOv.record || '—'} • L10 ${tmOv.l10 || '—'}`}</div>
             </div>
             <div class="rounded-lg bg-slate-950 border border-slate-800 p-3">
-              <div class="text-[10px] uppercase tracking-wider text-slate-400">Model Edge % (35B)</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Best Edge % (35B)</div>
               <div class="font-extrabold ${edgeCls} text-sm mt-1">${edgeStr}</div>
-              <div class="text-[10px] text-slate-400 mt-0.5">${bestE4 ? `Best: ${bestE4.c.cat} Over ${bestE4.m.refLine} (${bestE4.m.prob.toFixed(1)}% vs -110)` : 'No prop projections loaded'}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${bestOverall ? `${bestOverall.c.cat} Over ${bestOverall.m.refLine} (${bestOverall.m.prob.toFixed(1)}% vs -110)` : 'No prop projections loaded'}</div>
             </div>
           </div>
-          <div class="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2 text-[11px] text-slate-300">
-            Edge% = <strong class="text-white">Engine 4 True Prob</strong> &minus; <strong class="text-white">52.4%</strong> standard -110 break-even. Green Defense Tier indicates a softer opponent defense worth targeting for Over props.
+
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Four Factors &amp; Pace Script Mismatch</div>
+            <table class="w-full text-center tabular-nums text-[11px]">
+              <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1 text-left">Metric</th><th>${tAbbr || 'Team'}</th><th>${oppAbbr || 'League'}</th></tr></thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr><td class="py-1 text-left text-slate-300">ORtg / DRtg</td><td class="text-emerald-300 font-bold">${tmOv.ortg ?? '—'} / ${tmOv.drtg ?? '—'}</td><td class="text-cyan-300 font-bold">${oppOv.ortg ?? '—'} / ${oppOv.drtg ?? '—'}</td></tr>
+                <tr><td class="py-1 text-left text-slate-300">Pace (L10 Poss/G)</td><td class="text-white">${tmPace.pace ?? '—'}</td><td class="text-white">${oppPace.pace ?? '—'}</td></tr>
+                <tr><td class="py-1 text-left text-slate-300">eFG% / TOV%</td><td class="text-slate-200">${tmFf.efg ?? tmOv.efgPct ?? '—'} / ${tmFf.tov ?? '—'}</td><td class="text-slate-200">${oppFf.efg ?? oppOv.efgPct ?? '—'} / ${oppFf.tov ?? '—'}</td></tr>
+                <tr><td class="py-1 text-left text-slate-300">ORB% / FTR</td><td class="text-slate-200">${tmFf.oreb ?? '—'} / ${tmFf.ftr ?? '—'}</td><td class="text-slate-200">${oppFf.oreb ?? '—'} / ${oppFf.ftr ?? '—'}</td></tr>
+                <tr><td class="py-1 text-left text-slate-300">Record (L10)</td><td class="text-slate-200">${tmOv.record ?? '—'} (${tmOv.l10 ?? '—'})</td><td class="text-slate-200">${oppOv.record ?? '—'} (${oppOv.l10 ?? '—'})</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1.5 text-[11px] leading-relaxed text-slate-200">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Detailed Edge &amp; Risk Breakdown</div>
+            <div><strong class="text-white">Best Single Edge:</strong> ${bestSingle ? `${bestSingle.c.cat} Over ${bestSingle.m.refLine} • True Prob <strong>${bestSingle.m.prob.toFixed(1)}%</strong> (${bestSingle.m.edge >= 0 ? '+' : ''}${bestSingle.m.edge}% vs -110) • Floor <strong>${bestSingle.m.minV}</strong> / Med <strong>${bestSingle.m.med}</strong> / CV <strong>${isNaN(bestSingle.m.cv) ? '—' : bestSingle.m.cv.toFixed(1) + '%'}</strong>` : '—'}</div>
+            <div><strong class="text-white">Best Combo Edge:</strong> ${bestCombo ? `${bestCombo.c.cat} Over ${bestCombo.m.refLine} • True Prob <strong>${bestCombo.m.prob.toFixed(1)}%</strong> (${bestCombo.m.edge >= 0 ? '+' : ''}${bestCombo.m.edge}% vs -110) • Floor <strong>${bestCombo.m.minV}</strong> / Med <strong>${bestCombo.m.med}</strong> / CV <strong>${isNaN(bestCombo.m.cv) ? '—' : bestCombo.m.cv.toFixed(1) + '%'}</strong>` : '—'}</div>
+            <div class="text-slate-300 pt-1 border-t border-slate-800/70"><strong>Verdict:</strong> ${!isNaN(offEdge) && offEdge >= 3 ? `${tAbbr} holds a clear efficiency advantage (+${offEdge.toFixed(1)} ORtg vs DRtg) creating positive scoring &amp; usage upside for ${displayName}.` : (!isNaN(offEdge) && offEdge <= -3 ? `Tougher efficiency spot (${offEdge.toFixed(1)}) — favor lower-variance floors and alternate lines over aggressive overs.` : `Neutral team efficiency spot — lean on individual CV% tightness, historical floor safety, and ${displayName}'s L5 trend.`)}</div>
           </div>
         </div>`;
       } else {
-        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">${cats.filter(c => Array.isArray(c.logs) && c.logs.length).map(c => `<div><div class="font-bold text-white mb-1">${c.cat} (${c.logs.length}G)</div><div class="flex flex-wrap gap-1">${c.logs.map(v => `<span class="rounded bg-slate-950 border border-slate-800 px-1.5 py-0.5 tabular-nums text-slate-200">${v}</span>`).join('')}</div></div>`).join('') || `<div class="text-slate-300">Full 2026-27 game log for ${displayName} loads automatically.</div>`}</div>`;
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 text-xs space-y-2.5">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Full Recent Game Log (Per Game Box Score)</div>
+          ${renderPerGameTable(recentGames, `Loading per-game opponent box scores for ${displayName}...`)}
+        </div>`;
       }
 
       const bg = (typeof TEAM_COLORS !== 'undefined' && TEAM_COLORS[tAbbr]) || '#0f172a';
@@ -14207,10 +14351,10 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
 
       modal.innerHTML = `<div class="w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 shadow-2xl flex flex-col">
         <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 py-3 border-b border-slate-800" style="background:linear-gradient(135deg,${bg}44,#020617);">
-          <div class="flex items-center gap-2 min-w-0">${window.renderTsaLogoBadge(tAbbr, 30)}<div class="min-w-0"><div class="text-xs font-extrabold text-white truncate">${tAbbr || 'NBA'}</div><div class="text-[10px] text-slate-300 truncate">${activePObj.pos || 'Active'}${oppAbbr ? ` • vs ${oppAbbr}` : ''}</div></div></div>
+          <div class="flex items-center gap-2 min-w-0">${window.renderTsaLogoBadge(tAbbr, 30)}<div class="min-w-0"><div class="text-xs font-extrabold text-white truncate">${tAbbr || 'NBA'}</div><div class="text-[10px] text-slate-300 truncate">${posFull}${oppAbbr ? ` • vs ${oppAbbr}` : ''}</div></div></div>
           <div class="flex flex-col items-center text-center gap-1">${headshotHtml}<h2 class="text-base sm:text-lg font-extrabold text-white leading-tight whitespace-nowrap">${displayName}</h2></div>
           <div class="flex items-center justify-end gap-1.5">
-            ${bestE4 ? `<button id="tsa33bPlayPropBtn" type="button" class="rounded-lg border border-emerald-400/60 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/35 whitespace-nowrap">Play Prop</button>` : ''}
+            ${bestOverall ? `<button id="tsa33bPlayPropBtn" type="button" class="rounded-lg border border-emerald-400/60 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/35 whitespace-nowrap">Play Prop</button>` : ''}
             <button id="closeTsa33bPlayer" type="button" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200">Close</button>
           </div>
         </div>
@@ -14219,13 +14363,15 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       </div>`;
       modal.classList.remove('hidden');
       modal.querySelector('#closeTsa33bPlayer').onclick = () => modal.classList.add('hidden');
+      const jumpE4 = modal.querySelector('[data-jump-e4]');
+      if (jumpE4) jumpE4.onclick = () => { activeTab = 'engine4'; renderP('engine4'); };
       const playBtn = modal.querySelector('#tsa33bPlayPropBtn');
-      if (playBtn && bestE4) {
+      if (playBtn && bestOverall) {
         playBtn.onclick = () => {
           if (typeof addSlipLeg === 'function') {
-            addSlipLeg({ label: `${displayName} (${tAbbr}) — ${bestE4.c.cat} Over ${bestE4.m.refLine}`, prob: bestE4.m.prob, type: 'PROP' });
+            addSlipLeg({ label: `${displayName} (${tAbbr}) — ${bestOverall.c.cat} Over ${bestOverall.m.refLine}`, prob: bestOverall.m.prob, type: 'PROP' });
           }
-          playBtn.textContent = `Added ${bestE4.c.cat} O ${bestE4.m.refLine} ✓`;
+          playBtn.textContent = `Added ${bestOverall.c.cat} O ${bestOverall.m.refLine} ✓`;
           playBtn.classList.add('bg-emerald-500', 'text-slate-950');
         };
       }
@@ -14234,8 +14380,8 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
 
     renderP('preview');
 
-    // Fetch live v8 profile when player lacks game logs OR lacks headshot/shooting splits
-    const needsEnrich = !cats.length || !activePObj.seasonSplits || !activePObj.headshot;
+    // Fetch live v8 profile when player lacks game logs, headshot, shooting splits, OR per-game recentGames
+    const needsEnrich = !cats.length || !activePObj.seasonSplits || !activePObj.headshot || !Array.isArray(activePObj.recentGames) || !activePObj.recentGames.length;
     if (needsEnrich && cleanName && cleanName.toLowerCase() !== 'select a player') {
       if (!cats.length) { isLoadingLive = true; renderP(activeTab); }
       const base = (typeof state !== 'undefined' && state.backendUrl
