@@ -13902,7 +13902,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           const _rawSt = isAway ? (g.homeStarters || g.homeLineup || '') : (g.awayStarters || g.awayLineup || '');
           const oppStarters = Array.isArray(_rawSt)
             ? _rawSt.filter(Boolean)
-            : String(_rawSt || '').split(/[,;•\n]+/).map(s => s.trim()).filter(s => s && !/syncing|pending|tbd/i.test(s));
+            : String(_rawSt || '').split(/[|,;•\n]+/).map(s => s.trim()).filter(s => s && !/syncing|pending|tbd/i.test(s));
           return { game: g, opp, oppStarters, matchup: g.matchup };
         }
       }
@@ -13911,9 +13911,12 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
 
     const parseStarter = (raw) => {
       const s = String(raw || '').trim();
-      const m = s.match(/^(PG|SG|SF|PF|G|F|C)\s+(.+)$/i);
-      if (m) return { pos: m[1].toUpperCase(), name: m[2].trim() };
-      return { pos: '', name: s };
+      const statusM = s.match(/\((GTD|Q|O|OUT|PROB|D|DOUBTFUL)\)/i);
+      const statusTag = statusM ? statusM[1].toUpperCase() : '';
+      const noStatus = s.replace(/\s*\((GTD|Q|O|OUT|PROB|D|DOUBTFUL)\)/ig, '').trim();
+      const m = noStatus.match(/^(PG|SG|SF|PF|G|F|C)\s+(.+)$/i);
+      if (m) return { pos: m[1].toUpperCase(), name: m[2].trim(), statusTag };
+      return { pos: '', name: noStatus, statusTag };
     };
 
     const posGroup = (pos) => {
@@ -14130,7 +14133,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
               const safe = st.name.replace(/'/g, "\\'");
               return `<button type="button" onclick="window.openTsa33bPlayerProfile('${safe}','${oppAbbr}')" class="rounded-lg border p-2 text-left transition ${isPrim ? 'border-emerald-500 bg-emerald-950/35' : 'border-slate-700 bg-slate-950 hover:border-cyan-500/50'}">
                 ${isPrim ? '<div class="text-[8px] font-extrabold uppercase text-emerald-300 mb-0.5">Primary Matchup</div>' : `<div class="text-[9px] text-slate-400 mb-0.5">${st.pos || 'Starter'}</div>`}
-                <div class="font-bold text-white text-[11px] leading-tight">${st.name}</div>
+                <div class="font-bold text-white text-[11px] leading-tight">${st.name}${st.statusTag ? ` <span class="text-[9px] text-amber-300">(${st.statusTag})</span>` : ''}</div>
               </button>`;
             }).join('') : `<div class="col-span-5 text-slate-400 text-[11px]">No starting five posted yet for ${oppAbbr}.</div>`}</div>
           </div>` : `<div class="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-[11px] text-slate-300">No active matchup scheduled for ${tAbbr || 'this player'} right now — showing L10 opponent splits below.</div>`}
