@@ -6328,6 +6328,16 @@
             <div><strong class="text-white">V3.0 System True Win Probability (P_true) Formula:</strong> P_true = 1 / (1 + 10^(-(RANR &times; 30.4 / 400))) &rarr; <span class="text-emerald-400 font-bold">${awayTeam} ${e3LogisticAway}% vs. ${homeTeam} ${e3LogisticHome}%</span></div>
             <div><strong class="text-white">Calculated Edge Cushion Matrix (P_true - P_implied):</strong> <span class="text-amber-300 font-bold">${awayTeam} ${e3CushionAway >= 0 ? '+' : ''}${e3CushionAway}% &nbsp;|&nbsp; ${homeTeam} ${e3CushionHome >= 0 ? '+' : ''}${e3CushionHome}%</span></div>
             <div><strong class="text-white">Point Spread Cushion:</strong> <span class="text-emerald-400 font-bold">Engine Projected Line +${g.projMargin.toFixed(1)} ${g.fav} vs. Sportsbook Spread ${g.dkSide}</span></div>
+            <div class="mt-2 pt-2 border-t border-slate-800/80">
+              <div class="text-[10.5px] font-sans font-bold uppercase tracking-wider text-cyan-300 mb-1">Fully Auto Totals [V3.0] Segment Decay Multipliers (48-Min NBA Pace &bull; Base Total ${(Number(g.projTotal || g.dkTotal || 226.5)).toFixed(1)})</div>
+              <div class="grid grid-cols-5 gap-1.5 text-center tabular-nums text-[11px] font-sans">
+                <div class="rounded bg-slate-900 border border-slate-800 px-1.5 py-1"><div class="text-[9px] text-slate-400">1Q (0.255)</div><div class="font-bold text-white">${((Number(g.projTotal || g.dkTotal || 226.5)) * 0.255).toFixed(1)}</div></div>
+                <div class="rounded bg-slate-900 border border-slate-800 px-1.5 py-1"><div class="text-[9px] text-slate-400">2Q (0.250)</div><div class="font-bold text-white">${((Number(g.projTotal || g.dkTotal || 226.5)) * 0.250).toFixed(1)}</div></div>
+                <div class="rounded bg-slate-900 border border-cyan-500/40 px-1.5 py-1"><div class="text-[9px] text-cyan-300">1H (0.505)</div><div class="font-bold text-cyan-300">${((Number(g.projTotal || g.dkTotal || 226.5)) * 0.505).toFixed(1)}</div></div>
+                <div class="rounded bg-slate-900 border border-slate-800 px-1.5 py-1"><div class="text-[9px] text-slate-400">3Q (0.245)</div><div class="font-bold text-white">${((Number(g.projTotal || g.dkTotal || 226.5)) * 0.245).toFixed(1)}</div></div>
+                <div class="rounded bg-slate-900 border border-slate-800 px-1.5 py-1"><div class="text-[9px] text-slate-400">4Q (0.250)</div><div class="font-bold text-white">${((Number(g.projTotal || g.dkTotal || 226.5)) * 0.250).toFixed(1)}</div></div>
+              </div>
+            </div>
           </div>
 
           <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-5 space-y-2.5 text-sm leading-relaxed">
@@ -14172,8 +14182,15 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           if (k === 'STL') return { mm: 'Ball-handler turnover rate & passing-lane pressure', edge: 'Deflection volume & on-ball defensive assignment' };
           return { mm: 'Unified physical/tactical matchup across combined disciplines', edge: 'High-volume synergy, heavy usage & floor insulation' };
         };
-        const bestComboObj = pickBest(COMBO_CATS);
-        const anchorCatName = bestComboObj ? String(bestComboObj.cat).toUpperCase() : '';
+        // Always pick the player's highest-volume 2-stat combo identity (PR, PA, or AR) regardless of 80% gate
+        const twoStatCombos = ['PR', 'PA', 'AR'];
+        const volPairs = [
+          { cat: 'PR', v: (Number(getCatMean('PTS')) || 0) + (Number(getCatMean('REB')) || 0) },
+          { cat: 'PA', v: (Number(getCatMean('PTS')) || 0) + (Number(getCatMean('AST')) || 0) },
+          { cat: 'AR', v: (Number(getCatMean('AST')) || 0) + (Number(getCatMean('REB')) || 0) }
+        ].sort((a, b) => b.v - a.v);
+        const presentCombos = cats.map(x => String(x.cat || '').toUpperCase()).filter(k => twoStatCombos.includes(k));
+        const anchorCatName = (volPairs.find(p => presentCombos.includes(p.cat)) || { cat: presentCombos[0] || '' }).cat;
         const oppLabel = oppAbbr || 'Opponent';
         const h2hTag = mInfo ? `vs. ${oppLabel} shell` : 'Verify live matchup';
 
