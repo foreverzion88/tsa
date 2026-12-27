@@ -421,8 +421,8 @@
         <div id="col-ml" class="market-col rounded-xl border border-slate-800 bg-panel p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
-              <h2 class="text-sm font-bold text-white">Matchup</h2>
-              <p class="text-[11px] text-slate-400 mt-0.5">Matchup Cards, Top 30 League Leaders, Active Teams &amp; Team Tracker</p>
+              <h2 class="text-sm font-bold text-white">Games</h2>
+              <p class="text-[11px] text-slate-400 mt-0.5">Slate Games &mdash; Standings, Team Tracker, Leaders &amp; Players have their own tabs above</p>
             </div>
             <button id="copyMlBtn" type="button" class="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
               <i data-lucide="copy" class="h-3 w-3"></i>
@@ -430,7 +430,7 @@
             </button>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1">
-            <button data-ml-sub="cards" type="button" class="ml-sub-btn rounded-md px-2 py-1 text-[10.5px] font-semibold bg-cyan-600 text-white transition">Matchup Cards</button>
+            <button data-ml-sub="cards" type="button" class="ml-sub-btn rounded-md px-2 py-1 text-[10.5px] font-semibold bg-cyan-600 text-white transition">Games</button>
             <button data-ml-sub="leaders" type="button" class="ml-sub-btn rounded-md px-2 py-1 text-[10.5px] font-semibold text-slate-300 hover:bg-slate-800 transition">League Leaders</button>
             <button data-ml-sub="active" type="button" class="ml-sub-btn rounded-md px-2 py-1 text-[10.5px] font-semibold text-slate-300 hover:bg-slate-800 transition">Active Teams</button>
             <button data-ml-sub="tracker" type="button" class="ml-sub-btn rounded-md px-2 py-1 text-[10.5px] font-semibold text-slate-300 hover:bg-slate-800 transition">Team Tracker</button>
@@ -2392,7 +2392,7 @@
       });
 
       const tabs = [
-        { id: 'ml', label: 'Matchup' },
+        { id: 'ml', label: 'Games' },
         { id: 'spread', label: 'Spread' },
         { id: 'totals', label: 'Totals' },
         { id: 'props', label: 'Player Props' },
@@ -13285,18 +13285,17 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
 
   // 3. Inline "Games | Standings" Bar RIGHT inside each sport/league (next to Matchup/Spread/Totals/Props)
   const STANDINGS_TABS = [
-    ['active', 'Active Standings'],
-    ['league', 'League Standings'],
-    ['ats', 'ATS / Spread Coverage'],
-    ['ou', 'Team Totals / O/U'],
-    ['pace', 'Pace Standings'],
-    ['offense', 'Offensive Standings'],
-    ['defense', 'Defensive Standings'],
+    ['standings', 'Team Standings'],
+    ['teamstats', 'Team Stats (StatMuse)'],
     ['fourfactors', 'Four Factors'],
-    ['power', 'Team / Net Rating']
+    ['players', 'Player Rankings']
   ];
+  let standingsPlayerSort = 'PTS';
   let inlineStandingsOpen = false;
-  let activeStandingsTab = 'active';
+  let activeStandingsTab = 'standings';
+  let standingsSortCol = 'nrtg';
+  let standingsSortDir = 'desc';
+  let standingsScope = 'active'; // 'active' | 'league'
 
   function getMarketTabBar() {
     const first = document.querySelector('.market-tab');
@@ -13309,7 +13308,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     if (panel) panel.classList.add('hidden');
     const sb = document.getElementById('tsa33bLeagueStandingsBtn');
     const gb = document.getElementById('tsa33bLeagueGamesBtn');
-    if (sb) sb.className = 'rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-bold text-slate-200 hover:bg-slate-800';
+    if (sb) sb.className = 'rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-3 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25';
     if (gb) gb.className = 'rounded-lg border border-emerald-500 bg-emerald-500 px-3 py-1 text-xs font-bold text-slate-950';
   }
 
@@ -13324,25 +13323,46 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       lsBar.id = 'tsa33bLeagueSwitchBar';
       lsBar.className = 'flex flex-wrap items-center gap-1.5 mr-2 pr-2 border-r border-slate-700';
       lsBar.innerHTML = `
-        <button id="tsa33bLeagueGamesBtn" type="button" class="rounded-lg border border-emerald-500 bg-emerald-500 px-3 py-1 text-xs font-bold text-slate-950">Games</button>
-        <button id="tsa33bLeagueStandingsBtn" type="button" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-bold text-slate-200 hover:bg-slate-800">League Standings</button>
+        <button id="tsa33bLeagueStandingsBtn" type="button" class="rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-3 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25">League Standings</button>
+        <button id="tsa33bLeagueLeadersBtn" type="button" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-bold text-slate-200 hover:bg-slate-800">Leaders</button>
+        <button id="tsa33bLeaguePlayersBtn" type="button" class="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25">Players</button>
       `;
-      mBar.insertBefore(lsBar, mBar.firstChild);
-      document.getElementById('tsa33bLeagueGamesBtn').onclick = () => hideInlineStandingsPanel();
+      const mlNative = mBar.querySelector('.market-tab[data-tab="ml"]');
+      if (mlNative && mlNative.nextSibling) mBar.insertBefore(lsBar, mlNative.nextSibling);
+      else mBar.insertBefore(lsBar, mBar.firstChild);
+      mBar.querySelectorAll('.market-tab').forEach(mt => mt.addEventListener('click', () => hideInlineStandingsPanel()));
+      const _gb = document.getElementById('tsa33bLeagueGamesBtn'); if (_gb) _gb.onclick = () => hideInlineStandingsPanel();
+      document.getElementById('tsa33bLeagueLeadersBtn').onclick = () => {
+        hideInlineStandingsPanel();
+        const mlTab = document.querySelector('.market-tab[data-tab="ml"]');
+        if (mlTab) mlTab.click();
+        setTimeout(() => {
+          const ldBtn = document.querySelector('.ml-sub-btn[data-ml-sub="leaders"]');
+          if (ldBtn) ldBtn.click();
+        }, 60);
+      };
+      document.getElementById('tsa33bLeaguePlayersBtn').onclick = () => {
+        if (window.openTsa33bPlayerDirectory) window.openTsa33bPlayerDirectory();
+      };
       document.getElementById('tsa33bLeagueStandingsBtn').onclick = () => {
         inlineStandingsOpen = true;
         renderInlineStandingsPanel(activeStandingsTab);
         const sb = document.getElementById('tsa33bLeagueStandingsBtn');
-        const gb = document.getElementById('tsa33bLeagueGamesBtn');
         if (sb) sb.className = 'rounded-lg border border-emerald-500 bg-emerald-500 px-3 py-1 text-xs font-bold text-slate-950';
-        if (gb) gb.className = 'rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-bold text-slate-200 hover:bg-slate-800';
       };
     }
     lsBar.style.setProperty('display', isSportView ? 'flex' : 'none', 'important');
     if (!isSportView) hideInlineStandingsPanel();
   }
 
+  function parseNum(v) {
+    if (v === null || v === undefined) return NaN;
+    const m = String(v).replace(/,/g, '').match(/-?\d+(\.\d+)?/);
+    return m ? parseFloat(m[0]) : NaN;
+  }
+
   function renderInlineStandingsPanel(tab) {
+    if (!['standings','teamstats','fourfactors','players'].includes(tab)) tab = 'standings';
     activeStandingsTab = tab;
     const mBar = getMarketTabBar();
     if (!mBar) return;
@@ -13355,48 +13375,212 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     }
     panel.classList.remove('hidden');
 
-    const games = (typeof state !== 'undefined' && Array.isArray(state.nbaGames)) ? state.nbaGames : [];
-    const activeTeams = new Set();
-    games.forEach(g => String(g.matchup || '').split('@').forEach(t => { const c = t.trim().toUpperCase(); if (c) activeTeams.add(c); }));
+    const games = (typeof getActiveGames === 'function') ? getActiveGames() : ((typeof state !== 'undefined' && Array.isArray(state.nbaGames)) ? state.nbaGames : []);
+    const sport = (typeof state !== 'undefined' && state.activeSport) ? state.activeSport : 'nba';
+    const sportLabel = sport.toUpperCase();
+    const norm = (t) => (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[t]) || t;
 
-    const rows = Array.from(activeTeams.size ? activeTeams : ['CHO','ATL','IND','UTA','NOP','BRK','TOR','ORL','DET','CHI']).map(team => {
-      const g = games.find(x => String(x.matchup || '').toUpperCase().includes(team));
+    const activeTeams = new Set();
+    games.forEach(g => String(g.matchup || '').split('@').forEach(t => { const c = norm(t.trim().toUpperCase()); if (c) activeTeams.add(c); }));
+
+    const ALL_NBA = ['ATL','BOS','BKN','CHA','CHI','CLE','DAL','DEN','DET','GSW','HOU','IND','LAC','LAL','MEM','MIA','MIL','MIN','NOP','NYK','OKC','ORL','PHI','PHX','POR','SAC','SAS','TOR','UTA','WAS'];
+    const pool = (standingsScope === 'league' && (sport === 'nba' || sport === 'basketball'))
+      ? ALL_NBA
+      : Array.from(activeTeams.size ? activeTeams : ALL_NBA.slice(0, 14));
+
+    const rows = pool.map(team => {
+      const ov = (typeof getTeamOverviewData === 'function') ? (getTeamOverviewData(team) || {}) : {};
+      const paceObj = (typeof computeL10TeamPace === 'function') ? (computeL10TeamPace(team) || {}) : {};
+      const logs = Array.isArray(ov.l10Logs) ? ov.l10Logs : [];
+      const l5w = logs.slice(0, 5).filter(l => String(l.res || '').startsWith('W')).length;
+      const l5Str = logs.length >= 5 ? `${l5w}-${5 - l5w}` : (ov.l10 || '—');
+      const ortgN = parseNum(ov.ortg);
+      const drtgN = parseNum(ov.drtg);
+      const nrtgN = (!isNaN(ortgN) && !isNaN(drtgN)) ? +(ortgN - drtgN).toFixed(1) : NaN;
       return {
         team,
         activeToday: activeTeams.has(team),
-        rec: g && g.rec ? g.rec : 'Live Slate',
-        ortg: 0, drtg: 0, nrtg: 0, pace: 0
+        leagueRk: ov.leagueRk || '—',
+        rkN: parseNum(ov.leagueRk),
+        l5: l5Str,
+        l10: ov.l10 || '—',
+        ppg: ov.ppg ?? '—', ppgN: parseNum(ov.ppg),
+        rpg: ov.rpg ?? '—', rpgN: parseNum(ov.rpg),
+        apg: ov.apg ?? '—', apgN: parseNum(ov.apg),
+        tpm: ov.tpm ?? '—', tpmN: parseNum(ov.tpm),
+        tsPct: ov.tsPct ?? '—', tsN: parseNum(ov.tsPct),
+        efgPct: ov.efgPct ?? '—', efgN: parseNum(ov.efgPct),
+        stocks: ov.stocks ?? '—', stocksN: parseNum(ov.stocks),
+        ortg: ov.ortg ?? '—', ortgN,
+        drtg: ov.drtg ?? '—', drtgN,
+        nrtg: isNaN(nrtgN) ? '—' : (nrtgN > 0 ? `+${nrtgN}` : `${nrtgN}`), nrtgN,
+        pace: paceObj.pace ?? '—', paceN: parseNum(paceObj.pace)
       };
     });
-    const shown = tab === 'active' ? rows.filter(r => r.activeToday) : rows;
-    const sportLabel = (typeof state !== 'undefined' && state.activeSport) ? state.activeSport.toUpperCase() : 'NBA';
+
+    const sortKeyMap = {
+      rk: 'rkN', ppg: 'ppgN', rpg: 'rpgN', apg: 'apgN', tpm: 'tpmN',
+      ts: 'tsN', efg: 'efgN', stocks: 'stocksN', ortg: 'ortgN', drtg: 'drtgN', nrtg: 'nrtgN', pace: 'paceN'
+    };
+    const sk = sortKeyMap[standingsSortCol] || 'nrtgN';
+    rows.sort((a, b) => {
+      const av = isNaN(a[sk]) ? (standingsSortDir === 'asc' ? 99999 : -99999) : a[sk];
+      const bv = isNaN(b[sk]) ? (standingsSortDir === 'asc' ? 99999 : -99999) : b[sk];
+      return standingsSortDir === 'asc' ? av - bv : bv - av;
+    });
+
+    const thBtn = (col, label, hintAsc = false) => {
+      const active = standingsSortCol === col;
+      const arrow = active ? (standingsSortDir === 'asc' ? ' ▲' : ' ▼') : '';
+      return `<th class="py-2 px-2 text-right whitespace-nowrap"><button type="button" data-sort-col="${col}" data-default-dir="${hintAsc ? 'asc' : 'desc'}" class="font-bold uppercase tracking-wide ${active ? 'text-emerald-300' : 'text-slate-400 hover:text-white'}">${label}${arrow}</button></th>`;
+    };
+
+    const leagueLogo = (sport === 'nfl' || sport === 'cfb') ? 'nfl' : 'nba';
+    let headHtml = '';
+    let bodyHtml = '';
+
+    if (tab === 'standings') {
+      headHtml = `<th class="py-2 px-2">#</th><th class="py-2 px-2">Team</th><th class="py-2 px-2 text-center">L5</th><th class="py-2 px-2 text-center">L10</th>${thBtn('ortg','ORtg')}${thBtn('drtg','DRtg (Low=Best)', true)}${thBtn('nrtg','NetRtg')}${thBtn('pace','Pace')}`;
+      bodyHtml = rows.map((r, i) => `<tr class="hover:bg-slate-900/60">
+        <td class="py-2 px-2 text-slate-400">${i+1}</td>
+        <td class="py-2 px-2 font-bold text-white whitespace-nowrap"><div class="flex items-center gap-2">${window.renderTsaLogoBadge(r.team, 22, leagueLogo)}<span>${r.team}</span><span class="text-[10px] text-slate-400 font-normal">(${r.leagueRk})</span></div></td>
+        <td class="py-2 px-2 text-center text-slate-200">${r.l5}</td>
+        <td class="py-2 px-2 text-center text-slate-300">${r.l10}</td>
+        <td class="py-2 px-2 text-right text-emerald-300 font-semibold">${r.ortg}</td>
+        <td class="py-2 px-2 text-right text-indigo-300 font-semibold">${r.drtg}</td>
+        <td class="py-2 px-2 text-right font-bold ${r.nrtgN >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.nrtg}</td>
+        <td class="py-2 px-2 text-right text-white font-semibold">${r.pace}</td>
+      </tr>`).join('');
+    } else if (tab === 'teamstats') {
+      headHtml = `<th class="py-2 px-2">#</th><th class="py-2 px-2">Team</th>${thBtn('ppg','PPG')}${thBtn('rpg','RPG')}${thBtn('apg','APG')}${thBtn('tpm','3PM')}${thBtn('stocks','Stocks')}${thBtn('ts','TS%')}${thBtn('efg','eFG%')}${thBtn('ortg','ORtg')}${thBtn('drtg','DRtg', true)}${thBtn('pace','Pace')}`;
+      bodyHtml = rows.map((r, i) => `<tr class="hover:bg-slate-900/60">
+        <td class="py-2 px-2 text-slate-400">${i+1}</td>
+        <td class="py-2 px-2 font-bold text-white whitespace-nowrap"><div class="flex items-center gap-2">${window.renderTsaLogoBadge(r.team, 22, leagueLogo)}<span>${r.team}</span></div></td>
+        <td class="py-2 px-2 text-right text-white font-semibold">${r.ppg}</td>
+        <td class="py-2 px-2 text-right text-slate-200">${r.rpg}</td>
+        <td class="py-2 px-2 text-right text-slate-200">${r.apg}</td>
+        <td class="py-2 px-2 text-right text-slate-200">${r.tpm}</td>
+        <td class="py-2 px-2 text-right text-amber-300">${r.stocks}</td>
+        <td class="py-2 px-2 text-right text-cyan-300">${r.tsPct}</td>
+        <td class="py-2 px-2 text-right text-cyan-300">${r.efgPct}</td>
+        <td class="py-2 px-2 text-right text-emerald-300">${r.ortg}</td>
+        <td class="py-2 px-2 text-right text-indigo-300">${r.drtg}</td>
+        <td class="py-2 px-2 text-right text-white font-semibold">${r.pace}</td>
+      </tr>`).join('');
+    } else if (tab === 'players') {
+      const allPl = window.getTsa33bAllPlayers ? window.getTsa33bAllPlayers() : [];
+      const catVal = (p, names) => {
+        const cats = Array.isArray(p.cats) ? p.cats : [];
+        const c = cats.find(x => names.includes(String(x.cat || '').toUpperCase()));
+        if (!c) return NaN;
+        const v = c.mean != null ? Number(c.mean) : parseNum(c.avg ?? c.line);
+        return isNaN(v) ? NaN : +v.toFixed(1);
+      };
+      const pRows = allPl.map(p => {
+        const pn = p.name || p.player || 'Player';
+        const badgeT = (p.badges || '').split('|').pop().trim().toUpperCase();
+        const tm = norm(String(p.team || badgeT || '').toUpperCase());
+        const pts = catVal(p, ['PTS', 'POINTS']);
+        const reb = catVal(p, ['REB', 'TRB', 'REBOUNDS']);
+        const ast = catVal(p, ['AST', 'ASSISTS']);
+        const tpm = catVal(p, ['3PM', '3PT', '3PTM', 'THREES']);
+        const blk = catVal(p, ['BLK', 'BLOCKS']);
+        const stl = catVal(p, ['STL', 'STEALS']);
+        const pra = (!isNaN(pts) || !isNaN(reb) || !isNaN(ast)) ? +((pts || 0) + (reb || 0) + (ast || 0)).toFixed(1) : NaN;
+        return { name: pn, team: tm, pos: p.pos || '', PTS: pts, REB: reb, AST: ast, '3PM': tpm, BLK: blk, STL: stl, PRA: pra };
+      }).filter(r => (!isNaN(r.PTS) || !isNaN(r.REB) || !isNaN(r.AST) || !isNaN(r['3PM'])) && (standingsScope === 'league' || !activeTeams.size || activeTeams.has(r.team)));
+
+      pRows.sort((a, b) => {
+        const av = isNaN(a[standingsPlayerSort]) ? -9999 : a[standingsPlayerSort];
+        const bv = isNaN(b[standingsPlayerSort]) ? -9999 : b[standingsPlayerSort];
+        return bv - av;
+      });
+      const pTh = (col, label) => {
+        const act = standingsPlayerSort === col;
+        return `<th class="py-2 px-2 text-right whitespace-nowrap"><button type="button" data-psort-col="${col}" class="font-bold uppercase tracking-wide ${act ? 'text-emerald-300' : 'text-slate-400 hover:text-white'}">${label}${act ? ' ▼' : ''}</button></th>`;
+      };
+      const fmt = v => isNaN(v) ? '—' : v.toFixed(1);
+      headHtml = `<th class="py-2 px-2">#</th><th class="py-2 px-2">Player</th><th class="py-2 px-2">Team</th>${pTh('PTS','PPG')}${pTh('REB','RPG')}${pTh('AST','APG')}${pTh('3PM','3PM')}${pTh('BLK','BPG')}${pTh('STL','SPG')}${pTh('PRA','PRA')}`;
+      bodyHtml = pRows.length ? pRows.slice(0, 60).map((r, i) => `<tr class="hover:bg-slate-900/60">
+        <td class="py-2 px-2 text-slate-400">${i+1}</td>
+        <td class="py-2 px-2 whitespace-nowrap"><button type="button" onclick="window.openTsa33bPlayerProfile('${String(r.name).replace(/'/g,"\\'")}','${r.team}')" class="font-bold text-white hover:text-emerald-300 hover:underline">${r.name}</button>${r.pos ? ` <span class="text-[10px] text-slate-400">${r.pos}</span>` : ''}</td>
+        <td class="py-2 px-2 whitespace-nowrap"><div class="flex items-center gap-1.5">${window.renderTsaLogoBadge(r.team, 18, leagueLogo)}<span class="text-slate-300">${r.team || '—'}</span></div></td>
+        <td class="py-2 px-2 text-right font-semibold text-white">${fmt(r.PTS)}</td>
+        <td class="py-2 px-2 text-right text-slate-200">${fmt(r.REB)}</td>
+        <td class="py-2 px-2 text-right text-slate-200">${fmt(r.AST)}</td>
+        <td class="py-2 px-2 text-right text-cyan-300">${fmt(r['3PM'])}</td>
+        <td class="py-2 px-2 text-right text-amber-300">${fmt(r.BLK)}</td>
+        <td class="py-2 px-2 text-right text-amber-300">${fmt(r.STL)}</td>
+        <td class="py-2 px-2 text-right font-semibold text-emerald-300">${fmt(r.PRA)}</td>
+      </tr>`).join('') : `<tr><td colspan="10" class="py-4 text-center text-slate-400">No active player logs loaded on this slate yet.</td></tr>`;
+    } else {
+      headHtml = `<th class="py-2 px-2">#</th><th class="py-2 px-2">Team</th>${thBtn('efg','eFG%')}${thBtn('ts','TS%')}${thBtn('tpm','3PM')}${thBtn('stocks','Stocks')}${thBtn('ortg','ORtg')}${thBtn('drtg','DRtg', true)}${thBtn('nrtg','NetRtg')}${thBtn('pace','Pace')}`;
+      bodyHtml = rows.map((r, i) => `<tr class="hover:bg-slate-900/60">
+        <td class="py-2 px-2 text-slate-400">${i+1}</td>
+        <td class="py-2 px-2 font-bold text-white whitespace-nowrap"><div class="flex items-center gap-2">${window.renderTsaLogoBadge(r.team, 22, leagueLogo)}<span>${r.team}</span></div></td>
+        <td class="py-2 px-2 text-right text-cyan-300 font-bold">${r.efgPct}</td>
+        <td class="py-2 px-2 text-right text-cyan-300">${r.tsPct}</td>
+        <td class="py-2 px-2 text-right text-slate-200">${r.tpm}</td>
+        <td class="py-2 px-2 text-right text-amber-300">${r.stocks}</td>
+        <td class="py-2 px-2 text-right text-emerald-300 font-semibold">${r.ortg}</td>
+        <td class="py-2 px-2 text-right text-indigo-300 font-semibold">${r.drtg}</td>
+        <td class="py-2 px-2 text-right font-bold ${r.nrtgN >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.nrtg}</td>
+        <td class="py-2 px-2 text-right text-white font-semibold">${r.pace}</td>
+      </tr>`).join('');
+    }
 
     panel.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 class="text-sm font-extrabold text-white">${sportLabel} Standings Center</h3>
-          <p class="text-[11px] text-slate-400">Scoping live ${sportLabel} data inside ${sportLabel} → Standings (reuses your Team Tracker &amp; League Leaders tables).</p>
+          <h3 class="text-sm font-extrabold text-white">${sportLabel} League Standings &amp; Team Stats</h3>
+          <p class="text-[11px] text-slate-400">${standingsScope === 'active' ? 'Showing ACTIVE SLATE only (tonight\'s teams &amp; players)' : 'Showing FULL LEAGUE (all teams &amp; players)'}. Click any column header to sort.</p>
         </div>
-        <button id="closeInlineStandings" type="button" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700">Back to Games</button>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="tsaScopeActiveBtn" type="button" class="rounded-lg border px-2.5 py-1 text-[11px] font-bold ${standingsScope === 'active' ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-300'}">Active Slate (Teams + Players)</button>
+          <button id="tsaScopeLeagueBtn" type="button" class="rounded-lg border px-2.5 py-1 text-[11px] font-bold ${standingsScope === 'league' ? 'border-cyan-500 bg-cyan-500/20 text-cyan-300' : 'border-slate-700 bg-slate-900 text-slate-300'}">Full League (Teams + Players)</button>
+          <button id="closeInlineStandings" type="button" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700">Back to Games</button>
+        </div>
       </div>
-      <div class="flex flex-wrap gap-1.5 border-b border-slate-800 pb-2.5">
-        ${STANDINGS_TABS.map(([id, label]) => `<button type="button" data-il-st="${id}" class="rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${tab === id ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'}">${label}</button>`).join('')}
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-cyan-950/20 px-3 py-2 text-xs text-cyan-200">
-        <span>Active team metrics are already live in <strong>Matchup → Team Tracker</strong> (PPG, RPG, APG, 3PM, TS%, eFG%, STOCKS, ORtg, DRtg, Pace).</span>
-        <button id="jumpTeamTrackerBtn" type="button" class="rounded-lg bg-cyan-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-cyan-500">Open Team Tracker →</button>
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+        <div class="flex flex-wrap gap-1.5">
+          ${STANDINGS_TABS.map(([id, label]) => `<button type="button" data-il-st="${id}" class="rounded-lg border px-3 py-1 text-[11px] font-bold transition ${tab === id ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'}">${label}</button>`).join('')}
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button id="jumpActiveTeamsBtn" type="button" class="rounded-lg border border-emerald-500/50 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/30">Active Teams &rarr;</button>
+          <button id="jumpTeamTrackerBtn" type="button" class="rounded-lg bg-cyan-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-cyan-500">Team Tracker &rarr;</button>
+        </div>
       </div>
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="border-b border-slate-800 text-[11px] text-slate-400"><tr><th class="py-2 pr-3">#</th><th class="py-2 pr-3">Team</th><th class="py-2 pr-3">Slate Status</th><th class="py-2">View</th></tr></thead>
-          <tbody class="divide-y divide-slate-800/70">
-            ${shown.map((r, i) => `<tr><td class="py-2 pr-3 text-slate-400">${i+1}</td><td class="py-2 pr-3 font-bold text-white"><div class="flex items-center gap-2">${window.renderTsaLogoBadge(r.team, 22, sportLabel === 'NFL' || sportLabel === 'CFB' ? 'nfl' : 'nba')}${r.team}</div></td><td class="py-2 pr-3 text-emerald-300">${r.activeToday ? 'Active Today' : 'Off Slate'}</td><td class="py-2 text-slate-400">${tab.toUpperCase()}</td></tr>`).join('')}
-          </tbody>
+        <table class="w-full text-left text-xs tabular-nums">
+          <thead class="border-b border-slate-800 text-[10.5px] text-slate-400"><tr>${headHtml}</tr></thead>
+          <tbody class="divide-y divide-slate-800/70">${bodyHtml}</tbody>
         </table>
       </div>
     `;
     panel.querySelector('#closeInlineStandings').onclick = () => hideInlineStandingsPanel();
+    panel.querySelector('#tsaScopeActiveBtn').onclick = () => { standingsScope = 'active'; renderInlineStandingsPanel(tab); };
+    panel.querySelector('#tsaScopeLeagueBtn').onclick = () => { standingsScope = 'league'; renderInlineStandingsPanel(tab); };
     panel.querySelectorAll('[data-il-st]').forEach(b => b.onclick = () => renderInlineStandingsPanel(b.dataset.ilSt));
+    panel.querySelectorAll('[data-psort-col]').forEach(b => b.onclick = () => {
+      standingsPlayerSort = b.dataset.psortCol;
+      renderInlineStandingsPanel('players');
+    });
+    panel.querySelectorAll('[data-sort-col]').forEach(b => b.onclick = () => {
+      const col = b.dataset.sortCol;
+      if (standingsSortCol === col) standingsSortDir = (standingsSortDir === 'asc' ? 'desc' : 'asc');
+      else { standingsSortCol = col; standingsSortDir = b.dataset.defaultDir || 'desc'; }
+      renderInlineStandingsPanel(tab);
+    });
+    const _atb = panel.querySelector('#jumpActiveTeamsBtn');
+    if (_atb) _atb.onclick = () => {
+      hideInlineStandingsPanel();
+      const mlTab = document.querySelector('.market-tab[data-tab="ml"]');
+      if (mlTab) mlTab.click();
+      setTimeout(() => {
+        const at = document.querySelector('.ml-sub-btn[data-ml-sub="active"]');
+        if (at) at.click();
+      }, 80);
+    };
     panel.querySelector('#jumpTeamTrackerBtn').onclick = () => {
       hideInlineStandingsPanel();
       const mlTab = document.querySelector('.market-tab[data-tab="ml"]');
@@ -13425,7 +13609,8 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'tsa33bPlayerDirModal';
-      modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm';
+      modal.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm';
+      modal.addEventListener('click', (ev) => { if (ev.target === modal) modal.classList.add('hidden'); });
       document.body.appendChild(modal);
     }
     const draw = (q = '') => {
@@ -13469,8 +13654,10 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       return (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[raw]) || raw;
     };
     const needle = String(playerName || '').trim().toLowerCase();
+    const lastName = needle.split(/\s+/).filter(Boolean).pop() || '';
     const pObj = allPl.find(p => String(p.name || p.player || '').trim().toLowerCase() === needle)
       || allPl.find(p => needle && String(p.name || p.player || '').toLowerCase().includes(needle))
+      || allPl.find(p => lastName.length >= 3 && String(p.name || p.player || '').toLowerCase().endsWith(lastName))
       || { name: playerName || 'Select a Player', team: teamAbbr, cats: [] };
     const displayName = pObj.name || pObj.player || playerName || 'Player';
     const tAbbr = String(resolveT(pObj) || teamAbbr || '').toUpperCase();
@@ -13479,7 +13666,8 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'tsa33bPlayerModal';
-      modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm';
+      modal.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm';
+      modal.addEventListener('click', (ev) => { if (ev.target === modal) modal.classList.add('hidden'); });
       document.body.appendChild(modal);
     }
     const PTABS = [
@@ -13552,7 +13740,27 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     renderP('preview');
   };
 
-  // 5. Game Reader Inline Buttons (same single row, fixed CHO/BRK/PHO logos!)
+  // 5. Game Reader Inline Buttons — REAL Starters, Bench Rotation & Injuries/Outs per team (e.g., Phoenix)
+  function findActiveGameById(id) {
+    if (!id) return null;
+    if (typeof getActiveGames === 'function') {
+      const found = getActiveGames().find(x => x.id === id);
+      if (found) return found;
+    }
+    const pools = [];
+    if (typeof state !== 'undefined' && Array.isArray(state.nbaGames)) pools.push(state.nbaGames);
+    if (typeof WNBA_SLATE_GAMES_2627 !== 'undefined') pools.push(WNBA_SLATE_GAMES_2627);
+    if (typeof NCAAB_SLATE_GAMES_2627 !== 'undefined') pools.push(NCAAB_SLATE_GAMES_2627);
+    if (typeof NFL_SLATE_GAMES_2627 !== 'undefined') pools.push(NFL_SLATE_GAMES_2627);
+    if (typeof CFB_SLATE_GAMES_2627 !== 'undefined') pools.push(CFB_SLATE_GAMES_2627);
+    if (typeof SOCCER_SLATE_GAMES_2627 !== 'undefined') pools.push(SOCCER_SLATE_GAMES_2627);
+    for (const arr of pools) {
+      const hit = arr.find(x => x && x.id === id);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
   function enhanceGameReadModal() {
     const grBar = document.getElementById('grMainTabOverviewBtn')?.parentNode;
     if (!grBar || document.getElementById('gr33bAwayBtn')) return;
@@ -13572,34 +13780,197 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     grBar.appendChild(dnaBtn);
     grBar.appendChild(injBtn);
 
+    const hideOverlay = () => {
+      const p = document.getElementById('tsa33bGrOverlayPanel');
+      if (p) p.classList.add('hidden');
+      [awayBtn, homeBtn, dnaBtn, injBtn].forEach(b => b.classList.remove('ring-2', 'ring-emerald-400', 'ring-cyan-400', 'ring-rose-400'));
+    };
+
+    // Clicking any native Game Reader tab closes the custom team/DNA/injury overlay cleanly
+    ['grMainTabOverviewBtn', 'grMainTabPropsBtn', 'grMainTabNotesBtn', 'grMainTabReadBtn'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', () => hideOverlay());
+    });
+
+    const normAbbr = (raw) => {
+      const t = String(raw || '').trim().toUpperCase();
+      return (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[t]) || t;
+    };
+
+    const splitNames = (val) => {
+      if (!val) return [];
+      if (Array.isArray(val)) return val.map(v => String(v || '').trim()).filter(Boolean);
+      return String(val).split(/[,;•\n|]+/).map(s => s.replace(/\s*\([^)]*\)\s*/g, ' ').trim()).filter(s => s.length > 1);
+    };
+
+    const collectTeamInjuries = (g, tm, tmN, isAway) => {
+      const items = [];
+      const rawFields = [
+        isAway ? g.awayInjuries : g.homeInjuries,
+        isAway ? g.awayOut : g.homeOut,
+        isAway ? g.awayInactive : g.homeInactive,
+        g.injuryNote,
+        g.injuries
+      ];
+      rawFields.forEach(f => {
+        if (!f) return;
+        if (Array.isArray(f)) {
+          f.forEach(x => {
+            if (typeof x === 'string') items.push(x);
+            else if (x && (!x.team || normAbbr(x.team) === tmN)) items.push(`${x.player || x.name || 'Player'}${x.status ? ' (' + x.status + ')' : ''}${x.detail ? ' — ' + x.detail : ''}`);
+          });
+        } else {
+          const s = String(f).trim();
+          if (s && s !== 'None' && s !== 'N/A') items.push(s);
+        }
+      });
+      if (typeof state !== 'undefined' && Array.isArray(state.injuries)) {
+        state.injuries.forEach(x => {
+          if (x && normAbbr(x.team) === tmN) {
+            items.push(`${x.player || x.name || 'Player'}${x.status ? ' (' + x.status + ')' : ''}${x.injury ? ' — ' + x.injury : ''}`);
+          }
+        });
+      }
+      return Array.from(new Set(items));
+    };
+
     const openPanel = (mode) => {
       const gId = (typeof state !== 'undefined' && state.activeGameReadId) || null;
-      const g = (typeof state !== 'undefined' && Array.isArray(state.nbaGames)) ? state.nbaGames.find(x => x.id === gId) : null;
+      const g = findActiveGameById(gId);
       if (!g) return;
       const parts = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase());
       const away = parts[0] || 'AWAY', home = parts[1] || 'HOME';
+      const awayN = normAbbr(away), homeN = normAbbr(home);
+      const sport = (typeof state !== 'undefined' && state.activeSport) ? state.activeSport : 'nba';
+      const leagueLogo = (sport === 'nfl' || sport === 'cfb') ? 'nfl' : 'nba';
+
+      // Hide native tab bodies so the clicked team tab acts like a REAL tab
+      ['grEngineSubBar', 'gameReadBody', 'gameReadOverviewBody', 'gameReadPropsBody', 'gameReadNotesBody'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+
+      [awayBtn, homeBtn, dnaBtn, injBtn].forEach(b => b.classList.remove('ring-2', 'ring-emerald-400', 'ring-cyan-400', 'ring-rose-400'));
+      if (mode === 'away') awayBtn.classList.add('ring-2', 'ring-emerald-400');
+      if (mode === 'home') homeBtn.classList.add('ring-2', 'ring-emerald-400');
+      if (mode === 'dna') dnaBtn.classList.add('ring-2', 'ring-cyan-400');
+      if (mode === 'injury') injBtn.classList.add('ring-2', 'ring-rose-400');
+
       let body = document.getElementById('tsa33bGrOverlayPanel');
       if (!body) {
         body = document.createElement('div');
         body.id = 'tsa33bGrOverlayPanel';
-        body.className = 'rounded-xl border border-slate-700 bg-slate-950 p-4 space-y-3 text-xs';
+        body.className = 'rounded-xl border border-slate-700 bg-slate-950 p-4 space-y-4 text-xs';
         grBar.parentNode.insertBefore(body, grBar.nextSibling);
       }
-      const props = window.getTsa33bAllPlayers ? window.getTsa33bAllPlayers() : [];
+      body.classList.remove('hidden');
+
+      const allPl = window.getTsa33bAllPlayers ? window.getTsa33bAllPlayers() : [];
+
       if (mode === 'away' || mode === 'home') {
-        const tm = mode === 'away' ? away : home;
-        const norm = (t) => (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[t]) || t;
-        const tmN = norm(tm);
-        const teamPlayers = props.filter(p => norm(String(p.team || '').toUpperCase()) === tmN);
-        const starters = teamPlayers.slice(0, 5), bench = teamPlayers.slice(5);
-        body.innerHTML = `<div class="flex items-center justify-between border-b border-slate-800 pb-2"><div class="flex items-center gap-2">${window.renderTsaLogoBadge(tm, 26)}<span class="text-sm font-extrabold text-white">${tm} — Starting Five, Bench &amp; Inactives</span></div><button type="button" onclick="this.closest('#tsa33bGrOverlayPanel').remove()" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">Close</button></div>
-          <div><div class="text-[10px] font-bold uppercase text-emerald-400 mb-1">Starting Five (Click for Personalized Preview)</div><div class="grid gap-1.5 sm:grid-cols-2">${starters.length ? starters.map(p => { const pn = p.name || p.player || 'Player'; return `<button type="button" onclick="window.openTsa33bPlayerProfile('${String(pn).replace(/'/g,"\\'")}','${tm}')" class="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-left font-semibold text-white hover:border-emerald-500">${pn} <span class="float-right text-[10px] text-emerald-400">Preview →</span></button>`; }).join('') : '<div class="text-slate-400">No players loaded for this team yet.</div>'}</div></div>
-          <div><div class="text-[10px] font-bold uppercase text-cyan-400 mb-1">Bench Unit</div><div class="grid gap-1.5 sm:grid-cols-2">${bench.length ? bench.map(p => { const pn = p.name || p.player || 'Player'; return `<button type="button" onclick="window.openTsa33bPlayerProfile('${String(pn).replace(/'/g,"\\'")}','${tm}')" class="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-left text-slate-200 hover:border-cyan-500">${pn} <span class="float-right text-[10px] text-cyan-400">Preview →</span></button>`; }).join('') : '<div class="text-slate-400">Bench pulls live via AllSportsAPI.</div>'}</div></div>
-          <div><div class="text-[10px] font-bold uppercase text-rose-400 mb-1">Inactive / Out</div><div class="text-rose-300">${g.injuryNote || 'Sync live Injury Intel for OUT / Questionable tags.'}</div></div>`;
+        const isAway = mode === 'away';
+        const tm = isAway ? away : home;
+        const tmN = isAway ? awayN : homeN;
+        const fullName = (typeof getDisplayTeamName === 'function') ? getDisplayTeamName(tmN, sport) : tm;
+
+        // 1. Real Starting Five & Bench Rotation from game object (same fields openTeamPropModal uses!)
+        const rawStarters = isAway ? (g.awayStarters || g.awayLineup || '') : (g.homeStarters || g.homeLineup || '');
+        const rawBench = isAway ? (g.awayBench || g.awayRotation || '') : (g.homeBench || g.homeRotation || '');
+        let starterNames = splitNames(rawStarters);
+        let benchNames = splitNames(rawBench);
+
+        // 2. Real player objects from getActivePlayers() matching BOTH p.team AND p.badges!
+        const teamPlayers = allPl.filter(p => {
+          const badgeTeam = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const pt = normAbbr(p.team || badgeTeam);
+          return pt === tmN || pt === tm;
+        });
+
+        // Fallback to active roster players if g.awayStarters/homeStarters isn't populated
+        if (!starterNames.length && teamPlayers.length) {
+          starterNames = teamPlayers.slice(0, 5).map(p => p.name || p.player).filter(Boolean);
+        }
+        if (!benchNames.length && teamPlayers.length > 5) {
+          benchNames = teamPlayers.slice(5).map(p => p.name || p.player).filter(Boolean);
+        }
+
+        const injList = collectTeamInjuries(g, tm, tmN, isAway);
+        const mkPlayerChip = (name, borderCls, accentCls) => {
+          const safe = String(name).replace(/'/g, "\\'");
+          const matched = teamPlayers.find(p => String(p.name || p.player || '').toLowerCase() === String(name).toLowerCase());
+          const sub = matched && matched.pos ? `<span class="text-[10px] text-slate-400 ml-1">${matched.pos}</span>` : '';
+          return `<button type="button" onclick="window.openTsa33bPlayerProfile('${safe}','${tmN}')" class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-left font-semibold text-white hover:${borderCls} transition">
+            <span class="truncate">${name}${sub}</span>
+            <span class="text-[10px] font-bold ${accentCls} shrink-0 ml-2">Preview &rarr;</span>
+          </button>`;
+        };
+
+        const rawStarterNote = (!Array.isArray(rawStarters) && typeof rawStarters === 'string' && rawStarters.trim())
+          ? `<div class="mt-1.5 text-[11px] text-slate-400">${rawStarters}</div>` : '';
+        const rawBenchNote = (!Array.isArray(rawBench) && typeof rawBench === 'string' && rawBench.trim())
+          ? `<div class="mt-1.5 text-[11px] text-slate-400">${rawBench}</div>` : '';
+
+        body.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div class="flex items-center gap-2.5">
+              ${window.renderTsaLogoBadge(tm, 28, leagueLogo)}
+              <div>
+                <div class="text-sm font-extrabold text-white">${fullName} (${tmN})</div>
+                <div class="text-[10px] text-slate-400">Starting Five &bull; Bench Rotation &bull; Out / Injured Players</div>
+              </div>
+            </div>
+            <button type="button" id="tsa33bBackToOvBtn" class="rounded-lg bg-slate-800 px-2.5 py-1 text-[10px] font-bold text-slate-200 hover:bg-slate-700">&larr; Back to Overview</button>
+          </div>
+
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5">Starting Five</div>
+            <div class="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+              ${starterNames.length ? starterNames.map(n => mkPlayerChip(n, 'border-emerald-500', 'text-emerald-400')).join('') : '<div class="text-slate-400 col-span-2">No starting lineup listed for this game yet.</div>'}
+            </div>
+            ${rawStarterNote}
+          </div>
+
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-400 mb-1.5">Bench Rotation</div>
+            <div class="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+              ${benchNames.length ? benchNames.map(n => mkPlayerChip(n, 'border-cyan-500', 'text-cyan-400')).join('') : '<div class="text-slate-400 col-span-2">No bench rotation listed for this game yet.</div>'}
+            </div>
+            ${rawBenchNote}
+          </div>
+
+          <div class="grid gap-2.5 sm:grid-cols-2">
+            <div class="rounded-xl border border-cyan-500/30 bg-cyan-950/20 p-3 space-y-1.5">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-400">${tmN} Team DNA</div>
+              <div class="text-slate-200"><strong class="text-amber-300">Standings:</strong> See ${tmN} inside League Standings &amp; Team Tracker</div>
+              <div class="text-slate-200"><strong class="text-cyan-300">Playing Style:</strong> ${g.paceNote || g.styleNote || 'Pace, shot profile &amp; O/D efficiency identity'}</div>
+              <div class="text-slate-200"><strong class="text-emerald-300">Coaching / Script:</strong> ${g.e1Notes ? String(g.e1Notes).slice(0, 160) : 'Rotations, lineups &amp; game script'}</div>
+            </div>
+            <div class="rounded-xl border border-rose-500/30 bg-rose-950/20 p-3 space-y-1.5">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-rose-400">${tmN} Injury Intel (Out / 35C Impact)</div>
+              ${injList.length
+                ? `<ul class="space-y-1 text-rose-200 list-disc list-inside">${injList.map(i => `<li>${i}</li>`).join('')}</ul>`
+                : `<div class="text-slate-300">No OUT or injured players reported for ${fullName} on this slate.</div>`}
+              <div class="pt-1 text-[10px] text-rose-300/80 border-t border-rose-500/20">On/Off +/- Offense, Defense &amp; Overall delta pulls via Injury Intel (35C).</div>
+            </div>
+          </div>
+        `;
+        body.querySelector('#tsa33bBackToOvBtn').onclick = () => {
+          hideOverlay();
+          const ov = document.getElementById('grMainTabOverviewBtn');
+          if (ov) ov.click();
+        };
       } else if (mode === 'dna') {
-        body.innerHTML = `<div class="flex items-center justify-between border-b border-slate-800 pb-2"><span class="text-sm font-extrabold text-cyan-300">Team DNA — ${away} @ ${home}</span><button type="button" onclick="this.closest('#tsa33bGrOverlayPanel').remove()" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">Close</button></div><div class="grid gap-2 sm:grid-cols-2">${[away, home].map(tm => `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1"><div class="flex items-center gap-2 font-bold text-white">${window.renderTsaLogoBadge(tm, 20)}${tm}</div><div class="text-slate-300"><strong class="text-amber-300">Standings:</strong> See ${tm} in league Standings tab</div><div class="text-slate-300"><strong class="text-cyan-300">Playing Style:</strong> Pace, shot profile &amp; O/D identity</div><div class="text-slate-300"><strong class="text-emerald-300">Coaching Style:</strong> Rotations &amp; scheme</div></div>`).join('')}</div>`;
+        body.innerHTML = `<div class="flex items-center justify-between border-b border-slate-800 pb-2"><span class="text-sm font-extrabold text-cyan-300">Team DNA — ${away} @ ${home}</span><button type="button" id="tsa33bCloseDna" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">&larr; Back</button></div><div class="grid gap-2 sm:grid-cols-2">${[away, home].map(tm => `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1"><div class="flex items-center gap-2 font-bold text-white">${window.renderTsaLogoBadge(tm, 20, leagueLogo)}${tm}</div><div class="text-slate-300"><strong class="text-amber-300">Standings:</strong> See ${tm} in league Standings tab</div><div class="text-slate-300"><strong class="text-cyan-300">Playing Style:</strong> Pace, shot profile &amp; O/D identity</div><div class="text-slate-300"><strong class="text-emerald-300">Coaching Style:</strong> Rotations &amp; scheme</div></div>`).join('')}</div>`;
+        body.querySelector('#tsa33bCloseDna').onclick = () => { hideOverlay(); document.getElementById('grMainTabOverviewBtn')?.click(); };
       } else {
-        body.innerHTML = `<div class="flex items-center justify-between border-b border-slate-800 pb-2"><span class="text-sm font-extrabold text-rose-300">Injury Intel &amp; 35C Impact — ${away} @ ${home}</span><button type="button" onclick="this.closest('#tsa33bGrOverlayPanel').remove()" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">Close</button></div><div class="text-slate-300">Offense / Defense / Overall impact per Out/Questionable player (35C On/Off Plus-Minus). ${g.injuryNote || ''}</div>`;
+        const awInj = collectTeamInjuries(g, away, awayN, true);
+        const hmInj = collectTeamInjuries(g, home, homeN, false);
+        body.innerHTML = `<div class="flex items-center justify-between border-b border-slate-800 pb-2"><span class="text-sm font-extrabold text-rose-300">Injury Intel &amp; 35C Impact — ${away} @ ${home}</span><button type="button" id="tsa33bCloseInj" class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">&larr; Back</button></div>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3"><div class="font-bold text-white mb-1">${away}</div>${awInj.length ? `<ul class="list-disc list-inside text-rose-200 space-y-1">${awInj.map(i => `<li>${i}</li>`).join('')}</ul>` : '<div class="text-slate-400">No OUT/injured players listed.</div>'}</div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3"><div class="font-bold text-white mb-1">${home}</div>${hmInj.length ? `<ul class="list-disc list-inside text-rose-200 space-y-1">${hmInj.map(i => `<li>${i}</li>`).join('')}</ul>` : '<div class="text-slate-400">No OUT/injured players listed.</div>'}</div>
+          </div>`;
+        body.querySelector('#tsa33bCloseInj').onclick = () => { hideOverlay(); document.getElementById('grMainTabOverviewBtn')?.click(); };
       }
     };
     awayBtn.onclick = () => openPanel('away');
@@ -13607,21 +13978,22 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     dnaBtn.onclick = () => openPanel('dna');
     injBtn.onclick = () => openPanel('injury');
 
-    if (typeof window.openGameReadModal === 'function' && !window.openGameReadModal.__tsa33bV8) {
+    if (typeof window.openGameReadModal === 'function' && !window.openGameReadModal.__tsa33bV10) {
       const orig = window.openGameReadModal;
       const wrapped = function(id) {
         const res = orig.apply(this, arguments);
-        const g = (typeof state !== 'undefined' && Array.isArray(state.nbaGames)) ? state.nbaGames.find(x => x.id === id) : null;
+        const g = findActiveGameById(id);
+        const sport = (typeof state !== 'undefined' && state.activeSport) ? state.activeSport : 'nba';
+        const leagueLogo = (sport === 'nfl' || sport === 'cfb') ? 'nfl' : 'nba';
         if (g) {
           const parts = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase());
-          if (parts[0]) awayBtn.innerHTML = `${window.renderTsaLogoBadge(parts[0], 18)}<span>${parts[0]}</span>`;
-          if (parts[1]) homeBtn.innerHTML = `${window.renderTsaLogoBadge(parts[1], 18)}<span>${parts[1]}</span>`;
-          const oldP = document.getElementById('tsa33bGrOverlayPanel');
-          if (oldP) oldP.remove();
+          if (parts[0]) awayBtn.innerHTML = `${window.renderTsaLogoBadge(parts[0], 18, leagueLogo)}<span>${parts[0]}</span>`;
+          if (parts[1]) homeBtn.innerHTML = `${window.renderTsaLogoBadge(parts[1], 18, leagueLogo)}<span>${parts[1]}</span>`;
         }
+        hideOverlay();
         return res;
       };
-      wrapped.__tsa33bV8 = true;
+      wrapped.__tsa33bV10 = true;
       window.openGameReadModal = wrapped;
     }
   }
