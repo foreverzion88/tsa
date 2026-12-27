@@ -13899,7 +13899,10 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         if (parts.length >= 2 && (parts[0] === tm || parts[1] === tm)) {
           const isAway = parts[0] === tm;
           const opp = isAway ? parts[1] : parts[0];
-          const oppStarters = isAway ? (g.homeStarters || []) : (g.awayStarters || []);
+          const _rawSt = isAway ? (g.homeStarters || g.homeLineup || '') : (g.awayStarters || g.awayLineup || '');
+          const oppStarters = Array.isArray(_rawSt)
+            ? _rawSt.filter(Boolean)
+            : String(_rawSt || '').split(/[,;•\n]+/).map(s => s.trim()).filter(s => s && !/syncing|pending|tbd/i.test(s));
           return { game: g, opp, oppStarters, matchup: g.matchup };
         }
       }
