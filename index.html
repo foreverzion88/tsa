@@ -513,13 +513,13 @@
               <option value="AR">AR (AST+REB)</option>
               <option value="PRA">PRA (PTS+REB+AST)</option>
             </select>
-            <button id="winnersOnlyBtn" type="button" class="col-span-2 flex items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25 transition">
+            <button id="winnersOnlyBtn" type="button" class="col-span-2 flex items-center justify-between rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 hover:bg-slate-800 transition">
               <span>Proj. Winners + Losing-Team Top 20 Leaders</span>
-              <span id="winnersOnlyBadge" class="rounded bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">ON</span>
+              <span id="winnersOnlyBadge" class="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-200">OFF</span>
             </button>
-            <button id="top4CatsBtn" type="button" class="col-span-2 flex items-center justify-between rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/25 transition">
+            <button id="top4CatsBtn" type="button" class="col-span-2 flex items-center justify-between rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 hover:bg-slate-800 transition">
               <span>Top 4 Best Categories Per Player</span>
-              <span id="top4CatsBadge" class="rounded bg-cyan-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">ON</span>
+              <span id="top4CatsBadge" class="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-200">OFF</span>
             </button>
           </div>
 
@@ -1798,10 +1798,10 @@
       riskFilter: 'all',
       cvFilter: 'all',
       catFilter: 'all',
-      winnersOnly: true,
-      top4Only: true,
+      winnersOnly: false,
+      top4Only: false,
       liveEngine4Enabled: false,
-      leadersViewMode: 'top20',
+      leadersViewMode: 'active',
       leadersSelectedTeam: '',
       trackerViewMode: 'active',
       trackerSelectedTeam: '',
@@ -8587,7 +8587,7 @@
         const outSetL = (typeof getOutPlayersSet === 'function') ? getOutPlayersSet(typeof getActiveGames === 'function' ? getActiveGames() : []) : new Set();
         const activePlayers = rawActiveL.filter(p => !outSetL.has(normN(p.name)));
         const activeNameSet = new Set(activePlayers.map(p => normN(p.name)));
-        const vMode = state.leadersViewMode || 'top20';
+        const vMode = state.leadersViewMode || 'active';
         const activeGamesL = (typeof getActiveGames === 'function') ? getActiveGames() : [];
 
         // Build League Leader, Team Leader, Primary Role, Secondary Role tiers
