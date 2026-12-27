@@ -13298,10 +13298,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     ['teamstats', 'Team Stats (StatMuse)'],
     ['fourfactors', 'Four Factors'],
     ['players', 'Player Rankings'],
-    ['leagueleaders', 'League Leaders'],
-    ['activeteams', 'Active Teams'],
     ['teamtracker', 'Team Tracker'],
-    ['statleaders', 'Active Leaders / Stat Leaders'],
     ['perftracker', 'Player Performance Tracker']
   ];
   let standingsPlayerSort = 'PTS';
@@ -13430,10 +13427,16 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       const ortgN = parseNum(ov.ortg);
       const drtgN = parseNum(ov.drtg);
       const nrtgN = (!isNaN(ortgN) && !isNaN(drtgN)) ? +(ortgN - drtgN).toFixed(1) : NaN;
+      const ffObj = ov.ff || {};
+      const ffEfg = ffObj.efg ?? ov.efgPct ?? '—';
+      const ffTov = ffObj.tov ?? '—';
+      const ffOreb = ffObj.oreb ?? '—';
+      const ffFtr = ffObj.ftr ?? '—';
       return {
         team,
         activeToday: activeTeams.has(team),
         leagueRk: ov.leagueRk || '—',
+        record: ov.record || '—',
         rkN: parseNum(ov.leagueRk),
         l5: l5Str,
         l10: ov.l10 || '—',
@@ -13443,6 +13446,11 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         tpm: ov.tpm ?? '—', tpmN: parseNum(ov.tpm),
         tsPct: ov.tsPct ?? '—', tsN: parseNum(ov.tsPct),
         efgPct: ov.efgPct ?? '—', efgN: parseNum(ov.efgPct),
+        ffEfg, ffEfgN: parseNum(ffEfg),
+        ffTov, ffTovN: parseNum(ffTov),
+        ffOreb, ffOrebN: parseNum(ffOreb),
+        ffFtr, ffFtrN: parseNum(String(ffFtr).replace(/^\./, '0.')),
+        ffScoreN: NaN,
         stocks: ov.stocks ?? '—', stocksN: parseNum(ov.stocks),
         ortg: ov.ortg ?? '—', ortgN,
         drtg: ov.drtg ?? '—', drtgN,
@@ -13451,9 +13459,32 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       };
     });
 
+    // Compute normalized Four Factors Composite Edge Score (40% eFG, 25% TOV inv, 20% ORB, 15% FTR)
+    const _ffNorm = (arr, key, invert = false) => {
+      const vals = arr.map(r => r[key]).filter(v => !isNaN(v));
+      if (!vals.length) return () => 50;
+      const mn = Math.min(...vals), mx = Math.max(...vals);
+      if (mx === mn) return () => 50;
+      return (v) => {
+        if (isNaN(v)) return 50;
+        const pct = ((v - mn) / (mx - mn)) * 100;
+        return invert ? (100 - pct) : pct;
+      };
+    };
+    const isFbSport = (sport === 'nfl' || sport === 'cfb');
+    const isSocSport = (sport === 'soccer' || sport === 'epl' || sport === 'laliga');
+    const nEfg = _ffNorm(rows, 'ffEfgN', false);
+    const nTov = _ffNorm(rows, 'ffTovN', !isFbSport); // TO margin higher=better in football
+    const nOreb = _ffNorm(rows, 'ffOrebN', false);
+    const nFtr = _ffNorm(rows, 'ffFtrN', false);
+    rows.forEach(r => {
+      r.ffScoreN = +(0.40 * nEfg(r.ffEfgN) + 0.25 * nTov(r.ffTovN) + 0.20 * nOreb(r.ffOrebN) + 0.15 * nFtr(r.ffFtrN)).toFixed(1);
+    });
+
     const sortKeyMap = {
       rk: 'rkN', ppg: 'ppgN', rpg: 'rpgN', apg: 'apgN', tpm: 'tpmN',
-      ts: 'tsN', efg: 'efgN', stocks: 'stocksN', ortg: 'ortgN', drtg: 'drtgN', nrtg: 'nrtgN', pace: 'paceN'
+      ts: 'tsN', efg: 'efgN', stocks: 'stocksN', ortg: 'ortgN', drtg: 'drtgN', nrtg: 'nrtgN', pace: 'paceN',
+      ffScore: 'ffScoreN', ffEfg: 'ffEfgN', ffTov: 'ffTovN', ffOreb: 'ffOrebN', ffFtr: 'ffFtrN'
     };
     const sk = sortKeyMap[standingsSortCol] || 'nrtgN';
     rows.sort((a, b) => {
@@ -13547,27 +13578,33 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         <td class="py-2 px-2 text-right font-semibold text-emerald-300">${fmt(r.PRA)}</td>
       </tr>`).join('') : `<tr><td colspan="10" class="py-4 text-center text-slate-400">No active player logs loaded on this slate yet.</td></tr>`;
     } else {
-      headHtml = `<th class="py-2 px-2">#</th><th class="py-2 px-2">Team</th>${thBtn('efg','eFG%')}${thBtn('ts','TS%')}${thBtn('tpm','3PM')}${thBtn('stocks','Stocks')}${thBtn('ortg','ORtg')}${thBtn('drtg','DRtg', true)}${thBtn('nrtg','NetRtg')}${thBtn('pace','Pace')}`;
-      bodyHtml = rows.map((r, i) => `<tr class="hover:bg-slate-900/60">
+      const f1Label = isFbSport ? '3rd Down' : (isSocSport ? 'xG' : 'eFG% (40%)');
+      const f2Label = isFbSport ? 'TO Margin' : (isSocSport ? 'xGA (Low)' : 'TOV% (25% Low)');
+      const f3Label = isFbSport ? 'Red Zone' : (isSocSport ? 'Poss%' : 'ORB% (20%)');
+      const f4Label = isFbSport ? 'Off EPA' : (isSocSport ? 'SoT' : 'FTR (15%)');
+      headHtml = `<th class="py-2 px-2">#</th><th class="py-2 px-2">Team</th>${thBtn('ffScore','FF Score')}${thBtn('ffEfg',f1Label)}${thBtn('ffTov',f2Label, !isFbSport)}${thBtn('ffOreb',f3Label)}${thBtn('ffFtr',f4Label)}${thBtn('nrtg','NetRtg')}<th class="py-2 px-2 text-center">L10</th><th class="py-2 px-2 text-center">Record</th>`;
+      bodyHtml = rows.map((r, i) => {
+        const scoreCls = r.ffScoreN >= 65
+          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+          : (r.ffScoreN >= 45 ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-rose-500/20 text-rose-300 border-rose-500/40');
+        return `<tr class="hover:bg-slate-900/60">
         <td class="py-2 px-2 text-slate-400">${i+1}</td>
-        <td class="py-2 px-2 font-bold text-white whitespace-nowrap"><div class="flex items-center gap-2">${window.renderTsaLogoBadge(r.team, 22, leagueLogo)}<span>${r.team}</span></div></td>
-        <td class="py-2 px-2 text-right text-cyan-300 font-bold">${r.efgPct}</td>
-        <td class="py-2 px-2 text-right text-cyan-300">${r.tsPct}</td>
-        <td class="py-2 px-2 text-right text-slate-200">${r.tpm}</td>
-        <td class="py-2 px-2 text-right text-amber-300">${r.stocks}</td>
-        <td class="py-2 px-2 text-right text-emerald-300 font-semibold">${r.ortg}</td>
-        <td class="py-2 px-2 text-right text-indigo-300 font-semibold">${r.drtg}</td>
+        <td class="py-2 px-2 font-bold text-white whitespace-nowrap"><div class="flex items-center gap-2">${window.renderTsaLogoBadge(r.team, 22, leagueLogo)}<span>${r.team}</span><span class="text-[10px] text-slate-400 font-normal">(${r.leagueRk})</span></div></td>
+        <td class="py-2 px-2 text-right"><span class="inline-block rounded border px-1.5 py-0.5 text-[11px] font-bold ${scoreCls}">${isNaN(r.ffScoreN) ? '—' : r.ffScoreN.toFixed(1)}</span></td>
+        <td class="py-2 px-2 text-right text-cyan-300 font-semibold">${r.ffEfg}</td>
+        <td class="py-2 px-2 text-right text-amber-300 font-semibold">${r.ffTov}</td>
+        <td class="py-2 px-2 text-right text-emerald-300 font-semibold">${r.ffOreb}</td>
+        <td class="py-2 px-2 text-right text-indigo-300 font-semibold">${r.ffFtr}</td>
         <td class="py-2 px-2 text-right font-bold ${r.nrtgN >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.nrtg}</td>
-        <td class="py-2 px-2 text-right text-white font-semibold">${r.pace}</td>
-      </tr>`).join('');
+        <td class="py-2 px-2 text-center text-slate-300">${r.l10}</td>
+        <td class="py-2 px-2 text-center text-slate-200 whitespace-nowrap">${r.record}</td>
+      </tr>`;
+      }).join('');
     }
 
     const movedMap = {
-      leagueleaders: { id: 'mlLeadersBox', title: 'League Leaders' },
-      activeteams: { id: 'mlActiveTeamsBox', title: 'Active Teams' },
-      teamtracker: { id: 'mlTeamTrackerBox', title: 'Team Performance Tracker' },
-      statleaders: { id: 'propLeadersBox', title: 'Active League Leaders & Stat Leaders' },
-      perftracker: { id: 'perfTrackerBox', title: 'Player Performance Tracker' }
+      teamtracker: { id: 'mlTeamTrackerBox', title: standingsScope === 'active' ? 'Active Slate Team Tracker' : 'Full League Team Tracker' },
+      perftracker: { id: 'perfTrackerBox', title: standingsScope === 'active' ? 'Active Slate Player Performance Tracker' : 'Full League Player Performance Tracker' }
     };
     const isMoved = !!movedMap[tab];
     let movedHtml = '';
@@ -13606,7 +13643,12 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     panel.querySelector('#closeInlineStandings').onclick = () => hideInlineStandingsPanel();
     panel.querySelector('#tsaScopeActiveBtn').onclick = () => { standingsScope = 'active'; renderInlineStandingsPanel(tab); };
     panel.querySelector('#tsaScopeLeagueBtn').onclick = () => { standingsScope = 'league'; renderInlineStandingsPanel(tab); };
-    panel.querySelectorAll('[data-il-st]').forEach(b => b.onclick = () => renderInlineStandingsPanel(b.dataset.ilSt));
+    panel.querySelectorAll('[data-il-st]').forEach(b => b.onclick = () => {
+      const next = b.dataset.ilSt;
+      if (next === 'fourfactors') { standingsSortCol = 'ffScore'; standingsSortDir = 'desc'; }
+      else if (next === 'standings') { standingsSortCol = 'nrtg'; standingsSortDir = 'desc'; }
+      renderInlineStandingsPanel(next);
+    });
     panel.querySelectorAll('[data-psort-col]').forEach(b => b.onclick = () => {
       standingsPlayerSort = b.dataset.psortCol;
       renderInlineStandingsPanel('players');
