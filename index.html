@@ -429,7 +429,7 @@
               <span>Copy</span>
             </button>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1">
+          <div id="mlSubTabsMovedToStandings" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1">
             <button data-ml-sub="cards" type="button" class="ml-sub-btn rounded-md px-2 py-1 text-[10.5px] font-semibold bg-cyan-600 text-white transition">Games</button>
             <button data-ml-sub="leaders" type="button" class="ml-sub-btn rounded-md px-2 py-1 text-[10.5px] font-semibold text-slate-300 hover:bg-slate-800 transition">League Leaders</button>
             <button data-ml-sub="active" type="button" class="ml-sub-btn rounded-md px-2 py-1 text-[10.5px] font-semibold text-slate-300 hover:bg-slate-800 transition">Active Teams</button>
@@ -559,7 +559,7 @@
             </div>
           </details>
 
-          <div class="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1">
+          <div id="prSubTabsMovedToStandings" class="hidden flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1">
             <button data-pr-sub="props" type="button" class="pr-sub-btn flex-1 rounded-md px-2 py-1 text-[11px] font-semibold bg-emerald-600 text-white transition">Active Slate Props</button>
             <button data-pr-sub="leaders" type="button" class="pr-sub-btn flex-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-800 transition">Stat Leaders (Players)</button>
             <button data-pr-sub="tracker" type="button" class="pr-sub-btn flex-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-800 transition">Performance Tracker</button>
@@ -13288,7 +13288,12 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     ['standings', 'Team Standings'],
     ['teamstats', 'Team Stats (StatMuse)'],
     ['fourfactors', 'Four Factors'],
-    ['players', 'Player Rankings']
+    ['players', 'Player Rankings'],
+    ['leagueleaders', 'League Leaders'],
+    ['activeteams', 'Active Teams'],
+    ['teamtracker', 'Team Tracker'],
+    ['statleaders', 'Active Leaders / Stat Leaders'],
+    ['perftracker', 'Player Performance Tracker']
   ];
   let standingsPlayerSort = 'PTS';
   let inlineStandingsOpen = false;
@@ -13302,14 +13307,21 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     return first ? first.parentNode : null;
   }
 
+  function setMarketGridHidden(hide) {
+    const colMl = document.getElementById('col-ml');
+    const gridSec = colMl ? colMl.parentNode : null;
+    if (gridSec) gridSec.classList.toggle('hidden', !!hide);
+    const chartSec = document.getElementById('propsChartSection');
+    if (chartSec && hide) chartSec.classList.add('hidden');
+  }
+
   function hideInlineStandingsPanel() {
     inlineStandingsOpen = false;
     const panel = document.getElementById('tsa33bInlineStandings');
     if (panel) panel.classList.add('hidden');
+    setMarketGridHidden(false);
     const sb = document.getElementById('tsa33bLeagueStandingsBtn');
-    const gb = document.getElementById('tsa33bLeagueGamesBtn');
     if (sb) sb.className = 'rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-3 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25';
-    if (gb) gb.className = 'rounded-lg border border-emerald-500 bg-emerald-500 px-3 py-1 text-xs font-bold text-slate-950';
   }
 
   function syncInlineLeagueStandingsBar() {
@@ -13324,15 +13336,13 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       lsBar.className = 'flex flex-wrap items-center gap-1.5 mr-2 pr-2 border-r border-slate-700';
       lsBar.innerHTML = `
         <button id="tsa33bLeagueStandingsBtn" type="button" class="rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-3 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25">League Standings</button>
-        <button id="tsa33bLeagueLeadersBtn" type="button" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-bold text-slate-200 hover:bg-slate-800">Leaders</button>
-        <button id="tsa33bLeaguePlayersBtn" type="button" class="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25">Players</button>
       `;
       const mlNative = mBar.querySelector('.market-tab[data-tab="ml"]');
       if (mlNative && mlNative.nextSibling) mBar.insertBefore(lsBar, mlNative.nextSibling);
       else mBar.insertBefore(lsBar, mBar.firstChild);
       mBar.querySelectorAll('.market-tab').forEach(mt => mt.addEventListener('click', () => hideInlineStandingsPanel()));
       const _gb = document.getElementById('tsa33bLeagueGamesBtn'); if (_gb) _gb.onclick = () => hideInlineStandingsPanel();
-      document.getElementById('tsa33bLeagueLeadersBtn').onclick = () => {
+      const _ldb = document.getElementById('tsa33bLeagueLeadersBtn'); if (_ldb) _ldb.onclick = () => {
         hideInlineStandingsPanel();
         const mlTab = document.querySelector('.market-tab[data-tab="ml"]');
         if (mlTab) mlTab.click();
@@ -13341,7 +13351,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           if (ldBtn) ldBtn.click();
         }, 60);
       };
-      document.getElementById('tsa33bLeaguePlayersBtn').onclick = () => {
+      const _plb = document.getElementById('tsa33bLeaguePlayersBtn'); if (_plb) _plb.onclick = () => {
         if (window.openTsa33bPlayerDirectory) window.openTsa33bPlayerDirectory();
       };
       document.getElementById('tsa33bLeagueStandingsBtn').onclick = () => {
@@ -13362,7 +13372,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
   }
 
   function renderInlineStandingsPanel(tab) {
-    if (!['standings','teamstats','fourfactors','players'].includes(tab)) tab = 'standings';
+    if (!['standings','teamstats','fourfactors','players','leagueleaders','activeteams','teamtracker','statleaders','perftracker'].includes(tab)) tab = 'standings';
     activeStandingsTab = tab;
     const mBar = getMarketTabBar();
     if (!mBar) return;
@@ -13374,6 +13384,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       mBar.parentNode.insertBefore(panel, mBar.nextSibling);
     }
     panel.classList.remove('hidden');
+    setMarketGridHidden(true);
 
     const games = (typeof getActiveGames === 'function') ? getActiveGames() : ((typeof state !== 'undefined' && Array.isArray(state.nbaGames)) ? state.nbaGames : []);
     const sport = (typeof state !== 'undefined' && state.activeSport) ? state.activeSport : 'nba';
@@ -13529,6 +13540,22 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       </tr>`).join('');
     }
 
+    const movedMap = {
+      leagueleaders: { id: 'mlLeadersBox', title: 'League Leaders' },
+      activeteams: { id: 'mlActiveTeamsBox', title: 'Active Teams' },
+      teamtracker: { id: 'mlTeamTrackerBox', title: 'Team Performance Tracker' },
+      statleaders: { id: 'propLeadersBox', title: 'Active League Leaders & Stat Leaders' },
+      perftracker: { id: 'perfTrackerBox', title: 'Player Performance Tracker' }
+    };
+    const isMoved = !!movedMap[tab];
+    let movedHtml = '';
+    if (isMoved) {
+      const srcEl = document.getElementById(movedMap[tab].id);
+      movedHtml = (srcEl && srcEl.innerHTML.trim())
+        ? `<div class="space-y-3">${srcEl.innerHTML}</div>`
+        : `<div class="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-xs text-slate-400">No ${movedMap[tab].title} data loaded for this sport/date yet.</div>`;
+    }
+
     panel.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -13545,17 +13572,14 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         <div class="flex flex-wrap gap-1.5">
           ${STANDINGS_TABS.map(([id, label]) => `<button type="button" data-il-st="${id}" class="rounded-lg border px-3 py-1 text-[11px] font-bold transition ${tab === id ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'}">${label}</button>`).join('')}
         </div>
-        <div class="flex flex-wrap gap-1.5">
-          <button id="jumpActiveTeamsBtn" type="button" class="rounded-lg border border-emerald-500/50 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/30">Active Teams &rarr;</button>
-          <button id="jumpTeamTrackerBtn" type="button" class="rounded-lg bg-cyan-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-cyan-500">Team Tracker &rarr;</button>
-        </div>
+
       </div>
-      <div class="overflow-x-auto">
+      ${isMoved ? movedHtml : `<div class="overflow-x-auto">
         <table class="w-full text-left text-xs tabular-nums">
           <thead class="border-b border-slate-800 text-[10.5px] text-slate-400"><tr>${headHtml}</tr></thead>
           <tbody class="divide-y divide-slate-800/70">${bodyHtml}</tbody>
         </table>
-      </div>
+      </div>`}
     `;
     panel.querySelector('#closeInlineStandings').onclick = () => hideInlineStandingsPanel();
     panel.querySelector('#tsaScopeActiveBtn').onclick = () => { standingsScope = 'active'; renderInlineStandingsPanel(tab); };
@@ -13581,7 +13605,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         if (at) at.click();
       }, 80);
     };
-    panel.querySelector('#jumpTeamTrackerBtn').onclick = () => {
+    const _ttb = panel.querySelector('#jumpTeamTrackerBtn'); if (_ttb) _ttb.onclick = () => {
       hideInlineStandingsPanel();
       const mlTab = document.querySelector('.market-tab[data-tab="ml"]');
       if (mlTab) mlTab.click();
@@ -13692,8 +13716,13 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
             <div class="text-[10px] font-bold uppercase text-emerald-400">3. Engine 4 Snapshot</div>
             <div class="mt-1.5 flex flex-wrap gap-1.5">${cats.length ? cats.slice(0,6).map(c => {
-              const ln = c.line ?? c.overLine ?? (c.mean != null ? (Number(c.mean) - 0.5).toFixed(1) : '—');
-              const pr = c.prob ?? c.tsaProb ?? c.pTrue ?? '—';
+              const thresh = (typeof state !== 'undefined' && state.threshold) ? state.threshold : 80;
+              const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null)
+                ? solvePropAtThreshold(c.mean, c.sd, thresh, c.cat)
+                : null;
+              const ln = c.line ?? c.overLine ?? (solved ? solved.overLine : (c.mean != null ? (Number(c.mean) - 0.5).toFixed(1) : '—'));
+              const prRaw = c.prob ?? c.tsaProb ?? c.pTrue ?? (solved ? Number(solved.overProb).toFixed(1) : null);
+              const pr = prRaw != null ? prRaw : '—';
               return `<span class="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px]"><strong class="text-white">${c.cat}</strong> Over <span class="text-emerald-300 font-bold">${ln}</span> <span class="text-amber-300">(${pr}%)</span></span>`;
             }).join('') : '<span class="text-slate-400">Open Engine 4 tab for full model breakdown.</span>'}</div>
           </div>
@@ -13710,7 +13739,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">
           <div class="font-mono text-[11px] text-cyan-300 bg-slate-950 p-2 rounded-lg">P(Over) = 1 - normCdf((Line - μ) / σ)</div>
           <table class="w-full text-left"><thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1.5">Cat</th><th class="py-1.5">Avg (μ)</th><th class="py-1.5">Line</th><th class="py-1.5">True Prob</th></tr></thead>
-          <tbody class="divide-y divide-slate-800/70">${cats.length ? cats.map(c => `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${c.mean != null ? Number(c.mean).toFixed(1) : (c.avg ?? '—')}</td><td class="text-emerald-300">${c.line ?? c.overLine ?? '—'}</td><td class="text-amber-300">${c.prob ?? c.tsaProb ?? c.pTrue ?? '—'}%</td></tr>`).join('') : '<tr><td colspan="4" class="py-3 text-slate-400">No active slate props loaded for this player.</td></tr>'}</tbody></table>
+          <tbody class="divide-y divide-slate-800/70">${cats.length ? cats.map(c => `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${c.mean != null ? Number(c.mean).toFixed(1) : (c.avg ?? '—')}</td><td class="text-emerald-300">${(typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null) ? solvePropAtThreshold(c.mean, c.sd, (state && state.threshold) || 80, c.cat).overLine : (c.line ?? c.overLine ?? '—')}</td><td class="text-amber-300">${(typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null) ? Number(solvePropAtThreshold(c.mean, c.sd, (state && state.threshold) || 80, c.cat).overProb).toFixed(1) : (c.prob ?? c.tsaProb ?? c.pTrue ?? '—')}%</td></tr>`).join('') : '<tr><td colspan="4" class="py-3 text-slate-400">No active slate props loaded for this player.</td></tr>'}</tbody></table>
         </div>`;
       } else if (tab === 'streaks') {
         content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs"><div class="font-mono text-cyan-300 bg-slate-950 p-2 rounded-lg mb-2">Hit% = Hits ÷ Games • Active Streak = consecutive hits</div>${cats.map(c => {
