@@ -13572,7 +13572,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         const stl = catVal(p, ['STL', 'STEALS']);
         const pra = (!isNaN(pts) || !isNaN(reb) || !isNaN(ast)) ? +((pts || 0) + (reb || 0) + (ast || 0)).toFixed(1) : NaN;
         return { name: pn, team: tm, pos: p.pos || '', PTS: pts, REB: reb, AST: ast, '3PM': tpm, BLK: blk, STL: stl, PRA: pra };
-      }).filter(r => (!isNaN(r.PTS) || !isNaN(r.REB) || !isNaN(r.AST) || !isNaN(r['3PM'])) && (standingsScope === 'league' || !activeTeams.size || activeTeams.has(r.team)));
+      }).filter(r => !/lead scorer/i.test(String(r.name || '')) && (!isNaN(r.PTS) || !isNaN(r.REB) || !isNaN(r.AST) || !isNaN(r['3PM'])) && (standingsScope === 'league' || !activeTeams.size || activeTeams.has(r.team)));
 
       // Merge all 30 NBA team rosters when in Full League scope
       if (standingsScope === 'league' && sport === 'nba') {
@@ -13861,6 +13861,10 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       const raw = String(p.team || (p.badges || '').split('|').pop() || '').trim().toUpperCase();
       return (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[raw]) || raw;
     };
+    const normT = (t) => {
+      const raw = String(t || '').trim().toUpperCase();
+      return (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[raw]) || raw;
+    };
     const cleanName = String(playerName || '').trim().replace(/^(PG|SG|SF|PF|G|F|C|QB|RB|WR|TE|K|DST|GK|DF|MF|FW)\s+/i, '').trim();
     const needle = cleanName.toLowerCase();
     const lastName = needle.split(/\s+/).filter(Boolean).pop() || '';
@@ -13868,16 +13872,55 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       || allPl.find(p => needle && String(p.name || p.player || '').toLowerCase().includes(needle))
       || allPl.find(p => lastName.length >= 3 && String(p.name || p.player || '').toLowerCase().endsWith(lastName))
       || { name: playerName || 'Select a Player', team: teamAbbr, cats: [] };
+
     window.__tsaLiveProfileCache = window.__tsaLiveProfileCache || {};
-    const cacheKey = `${cleanName.toLowerCase()}|${String(teamAbbr || '').toUpperCase()}`;
+    const cacheKey = `${cleanName.toLowerCase()}|${normT(teamAbbr)}`;
     const liveCached = window.__tsaLiveProfileCache[cacheKey];
-    let activePObj = (Array.isArray(pObj.cats) && pObj.cats.length) ? pObj : (liveCached || pObj);
+    let activePObj = (Array.isArray(pObj.cats) && pObj.cats.length) ? { ...pObj, ...(liveCached ? { headshot: liveCached.headshot || pObj.headshot, seasonSplits: liveCached.seasonSplits || pObj.seasonSplits, recentGames: liveCached.recentGames || pObj.recentGames, pos: pObj.pos || liveCached.pos } : {}) } : (liveCached || pObj);
     let displayName = activePObj.name || activePObj.player || playerName || 'Player';
-    let tAbbr = String(resolveT(activePObj) || teamAbbr || '').toUpperCase();
+    let tAbbr = normT(resolveT(activePObj) || teamAbbr || '');
     let cats = Array.isArray(activePObj.cats) ? activePObj.cats : [];
     let isLoadingLive = false;
     let liveFetchErr = '';
     let activeTab = 'preview';
+    let oppStarterCache = null;
+    let oppStarterLoading = false;
+
+    const findMatchupForTeam = (tm) => {
+      if (!tm) return null;
+      const pools = [
+        ...(typeof getActiveGames === 'function' ? getActiveGames() : []),
+        ...(typeof state !== 'undefined' && Array.isArray(state.nbaGames) ? state.nbaGames : []),
+        ...(typeof state !== 'undefined' && Array.isArray(state.scheduleGames) ? state.scheduleGames : [])
+      ];
+      for (const g of pools) {
+        if (!g || !g.matchup) continue;
+        const parts = String(g.matchup).replace(/@|vs\.?/i, ' ').split(/\s+/).map(normT).filter(x => x.length >= 2 && x.length <= 4);
+        if (parts.length >= 2 && (parts[0] === tm || parts[1] === tm)) {
+          const isAway = parts[0] === tm;
+          const opp = isAway ? parts[1] : parts[0];
+          const oppStarters = isAway ? (g.homeStarters || []) : (g.awayStarters || []);
+          return { game: g, opp, oppStarters, matchup: g.matchup };
+        }
+      }
+      return null;
+    };
+
+    const parseStarter = (raw) => {
+      const s = String(raw || '').trim();
+      const m = s.match(/^(PG|SG|SF|PF|G|F|C)\s+(.+)$/i);
+      if (m) return { pos: m[1].toUpperCase(), name: m[2].trim() };
+      return { pos: '', name: s };
+    };
+
+    const posGroup = (pos) => {
+      const p = String(pos || '').toUpperCase();
+      if (p.includes('PG') || p.includes('SG') || p === 'G') return 'G';
+      if (p.includes('C')) return 'C';
+      if (p.includes('SF') || p.includes('PF') || p === 'F') return 'F';
+      return '';
+    };
+
     let modal = document.getElementById('tsa33bPlayerModal');
     if (!modal) {
       modal = document.createElement('div');
@@ -13886,89 +13929,150 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       modal.addEventListener('click', (ev) => { if (ev.target === modal) modal.classList.add('hidden'); });
       document.body.appendChild(modal);
     }
+
     const PTABS = [
       ['preview','Preview'], ['engine4','Engine 4'], ['streaks','Active Streaks'],
       ['floor','Historical Floor'], ['h2h','H2H'], ['mismatch','Mismatch & Edge (+/-)'], ['gamelog','Game Log']
     ];
+
+    const getSolved = (c) => {
+      const thresh = (typeof state !== 'undefined' && state.threshold) ? state.threshold : 80;
+      return (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null)
+        ? solvePropAtThreshold(c.mean, c.sd, thresh, c.cat) : null;
+    };
+
+    const calcMetrics = (c) => {
+      const logs = Array.isArray(c.logs) ? c.logs.map(Number).filter(n => !isNaN(n)) : [];
+      const solved = getSolved(c);
+      const refLine = Number(solved ? solved.overLine : (c.line ?? c.overLine ?? (c.mean != null ? Math.floor(Number(c.mean) * 2) / 2 - 0.5 : 0)));
+      const prob = solved ? Number(solved.overProb) : (c.prob != null ? Number(c.prob) : (c.tsaProb != null ? Number(c.tsaProb) : NaN));
+      const sorted = [...logs].sort((a, b) => a - b);
+      const med = sorted.length ? (sorted.length % 2 ? sorted[Math.floor(sorted.length / 2)] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : NaN;
+      const minV = sorted.length ? sorted[0] : NaN;
+      const maxV = sorted.length ? sorted[sorted.length - 1] : NaN;
+      const cv = (c.mean && c.sd) ? ((Number(c.sd) / Number(c.mean)) * 100) : (c.cv != null ? Number(c.cv) : NaN);
+      let st = 0;
+      for (let i = logs.length - 1; i >= 0; i--) { if (logs[i] > refLine) st++; else break; }
+      const hits = logs.filter(v => v > refLine).length;
+      const l5Avg = logs.length >= 5 ? logs.slice(-5).reduce((a, b) => a + b, 0) / 5 : (logs.length ? logs.reduce((a, b) => a + b, 0) / logs.length : NaN);
+      const l10Avg = logs.length ? logs.reduce((a, b) => a + b, 0) / logs.length : NaN;
+      return {
+        logs, refLine, prob, med, minV, maxV, cv,
+        streak: logs.length ? st : (Number(c.streak) || 0),
+        hits, total: logs.length,
+        hitPct: logs.length ? Math.round((hits / logs.length) * 100) : NaN,
+        l5Avg, l10Avg
+      };
+    };
+
+    const pickBestE4 = () => {
+      let best = null;
+      cats.forEach(c => {
+        const m = calcMetrics(c);
+        if (isNaN(m.prob)) return;
+        const score = m.prob - (isNaN(m.cv) ? 0 : Math.min(20, m.cv * 0.1));
+        if (!best || score > best.score) best = { c, m, score };
+      });
+      return best;
+    };
+
     const renderP = (tab) => {
+      const mInfo = findMatchupForTeam(tAbbr);
+      const oppAbbr = mInfo ? mInfo.opp : '';
+      const bestE4 = pickBestE4();
+      const ss = activePObj.seasonSplits || {};
+      const getCatMean = (k) => {
+        if (ss[k] != null) return Number(ss[k]).toFixed(1);
+        const found = cats.find(x => String(x.cat || '').toUpperCase() === k);
+        return found && found.mean != null ? Number(found.mean).toFixed(1) : '—';
+      };
+      const fmtPct = (v) => v != null && !isNaN(Number(v)) ? `${Number(v).toFixed(1)}%` : '—';
+
       let content = '';
       if (tab === 'preview') {
-        const statCards = (cats.slice(0, 4).length ? cats.slice(0, 4) : [{cat:'PTS',mean:null},{cat:'REB',mean:null},{cat:'AST',mean:null},{cat:'3PM',mean:null}]);
-        const calcLogStreak = (c) => {
-          const logs = Array.isArray(c.logs) ? c.logs.map(Number).filter(n => !isNaN(n)) : [];
-          if (!logs.length) return { streak: Number(c.streak) || 0, hits: 0, total: 0, hitPct: '—', line: '—' };
-          const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null)
-            ? solvePropAtThreshold(c.mean, c.sd, 80, c.cat) : null;
-          const refLine = Number(solved ? solved.overLine : (c.line ?? c.overLine ?? (c.mean != null ? Math.floor(Number(c.mean) * 2) / 2 - 0.5 : 0)));
-          let st = 0;
-          for (let i = logs.length - 1; i >= 0; i--) {
-            if (logs[i] > refLine) st++;
-            else break;
-          }
-          const hits = logs.filter(v => v > refLine).length;
-          return { streak: Math.max(st, Number(c.streak) || 0), hits, total: logs.length, hitPct: ((hits / logs.length) * 100).toFixed(0) + '%', line: refLine };
-        };
-        const streakRows = cats.filter(c => (Array.isArray(c.logs) && c.logs.length) || Number(c.streak) > 0);
-        const l5Rows = cats.filter(c => Array.isArray(c.logs) && c.logs.length).slice(0, 4);
+        const trendRows = cats.filter(c => Array.isArray(c.logs) && c.logs.length).slice(0, 6);
+        const specCat = cats.filter(c => ['PTS','REB','AST','3PM','STL','BLK'].includes(String(c.cat).toUpperCase()))
+          .map(c => ({ c, m: calcMetrics(c) }))
+          .filter(x => !isNaN(x.m.prob))
+          .sort((a, b) => (b.m.prob - a.m.prob) || ((a.m.cv || 999) - (b.m.cv || 999)))[0];
+        const l5Rows = cats.filter(c => Array.isArray(c.logs) && c.logs.length).slice(0, 5);
+
         content = `<div class="space-y-2.5 text-xs">
-          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div class="text-[10px] font-bold uppercase text-cyan-400">1. Bio</div>
-            <div class="text-slate-100 font-bold mt-1">${displayName} &bull; ${tAbbr || 'NBA'} ${pObj.pos ? '&bull; ' + pObj.pos : ''} ${pObj.matchup ? '&bull; ' + pObj.matchup : ''}</div>
-            ${!cats.length ? (isLoadingLive
-              ? `<div class="mt-2 rounded-lg border border-cyan-500/40 bg-cyan-950/30 px-2.5 py-1.5 text-[11px] text-cyan-200">Loading live 2026-27 game logs for ${displayName} across all 30 NBA teams...</div>`
-              : `<div class="mt-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-2.5 py-1.5 text-[11px] text-amber-200">${liveFetchErr || 'No active slate prop logs are loaded for this player yet.'}</div>`) : ''}
+          ${!cats.length ? (isLoadingLive
+            ? `<div class="rounded-lg border border-cyan-500/40 bg-cyan-950/30 px-3 py-2 text-[11px] text-cyan-200">Loading live 2026-27 stats &amp; game logs for ${displayName}...</div>`
+            : `<div class="rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[11px] text-amber-200">${liveFetchErr || 'No active slate prop logs loaded yet.'}</div>`) : ''}
+
+          <!-- 1. Regular 2026-27 Season Stats -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
+            <div class="flex items-center justify-between"><span class="text-[10px] font-bold uppercase tracking-wider text-cyan-400">1. Regular 2026-27 Season Stats</span><span class="text-[10px] text-slate-400">${activePObj.gamesLogged ? `${activePObj.gamesLogged}G Logged` : (activePObj.matchup || '')}</span></div>
+            <div class="grid grid-cols-5 gap-1.5 text-center tabular-nums">
+              ${[['PTS', getCatMean('PTS')], ['REB', getCatMean('REB')], ['AST', getCatMean('AST')], ['STL', getCatMean('STL')], ['BLK', getCatMean('BLK')]].map(([l, v]) => `<div class="rounded-lg bg-slate-950 border border-slate-800/80 py-1.5 px-1"><div class="text-[9px] text-slate-400">${l}</div><div class="font-extrabold text-white text-sm">${v}</div></div>`).join('')}
+            </div>
+            <div class="grid grid-cols-5 gap-1.5 text-center tabular-nums">
+              ${[['MPG', ss.MPG != null ? Number(ss.MPG).toFixed(1) : '—'], ['FG%', fmtPct(ss['FG%'])], ['3P%', fmtPct(ss['3P%'])], ['FT%', fmtPct(ss['FT%'])], ['TS%', fmtPct(ss['TS%'])]].map(([l, v]) => `<div class="rounded-lg bg-slate-950/80 border border-slate-800/60 py-1.5 px-1"><div class="text-[9px] text-slate-400">${l}</div><div class="font-bold text-cyan-300 text-xs">${v}</div></div>`).join('')}
+            </div>
           </div>
+
+          <!-- 2. Latest Trending Performance -->
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div class="text-[10px] font-bold uppercase text-cyan-400">2. 2026-27 Season Averages</div>
-            <div class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">${statCards.map(c => `<div class="rounded-lg bg-slate-950 p-2 text-center border border-slate-800/80"><div class="text-[10px] text-slate-400">${c.cat}</div><div class="font-extrabold text-white text-sm">${c.mean != null ? Number(c.mean).toFixed(1) : (c.avg ?? '—')}</div></div>`).join('')}</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400 mb-1.5">2. Latest Trending Performance (L5 vs. L10)</div>
+            <div class="flex flex-wrap gap-1.5">${trendRows.length ? trendRows.map(c => {
+              const m = calcMetrics(c);
+              const diff = m.l5Avg - m.l10Avg;
+              const up = diff >= 0.4;
+              const dn = diff <= -0.4;
+              const cls = up ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : (dn ? 'border-rose-500/40 bg-rose-500/10 text-rose-300' : 'border-slate-700 bg-slate-950 text-slate-300');
+              const arrow = up ? '▲' : (dn ? '▼' : '●');
+              return `<span class="rounded-lg border px-2 py-1 text-[11px] tabular-nums ${cls}"><strong class="text-white">${c.cat}</strong> ${arrow} ${m.l5Avg.toFixed(1)} <span class="opacity-70 text-[10px]">(L10 ${m.l10Avg.toFixed(1)})</span></span>`;
+            }).join('') : '<span class="text-slate-400">Trend arrows appear once game logs finish loading.</span>'}</div>
           </div>
+
+          <!-- 3 & 4. Category Specialty + Engine 4 Best Category Default -->
+          <div class="grid gap-2.5 sm:grid-cols-2">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-300">3. Best Category Output / Specialty</div>
+              ${specCat ? `<div class="mt-1.5 font-extrabold text-white text-sm">${specCat.c.cat} Specialist</div><div class="text-[11px] text-slate-300 mt-0.5">Avg <strong class="text-cyan-300">${Number(specCat.c.mean).toFixed(1)}</strong> &bull; CV% <strong class="text-amber-300">${isNaN(specCat.m.cv) ? '—' : specCat.m.cv.toFixed(1) + '%'}</strong> &bull; Floor <strong class="text-emerald-300">${isNaN(specCat.m.minV) ? '—' : specCat.m.minV}</strong></div>` : '<div class="text-slate-400 mt-1">Awaiting stat logs</div>'}
+            </div>
+            <div class="rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-3">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">4. Engine 4 Best Category Default</div>
+              ${bestE4 ? `<div class="mt-1.5 font-extrabold text-white text-sm">${bestE4.c.cat} Over ${bestE4.m.refLine} <span class="text-emerald-300">(${bestE4.m.prob.toFixed(1)}%)</span></div><div class="text-[11px] text-slate-300 mt-0.5">Edge vs -110: <strong class="text-amber-300">${(bestE4.m.prob - 52.38 >= 0 ? '+' : '') + (bestE4.m.prob - 52.38).toFixed(1)}%</strong> &bull; Streak <strong class="text-cyan-300">${bestE4.m.streak}G</strong></div>` : '<div class="text-slate-400 mt-1">No active projection yet</div>'}
+            </div>
+          </div>
+
+          <!-- 5. Last 5 Game Log -->
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div class="text-[10px] font-bold uppercase text-emerald-400">3. Engine 4 Snapshot</div>
-            <div class="mt-1.5 flex flex-wrap gap-1.5">${cats.length ? cats.slice(0,6).map(c => {
-              const thresh = (typeof state !== 'undefined' && state.threshold) ? state.threshold : 80;
-              const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null)
-                ? solvePropAtThreshold(c.mean, c.sd, thresh, c.cat)
-                : null;
-              const ln = solved ? solved.overLine : (c.line ?? c.overLine ?? (c.mean != null ? (Number(c.mean) - 0.5).toFixed(1) : '—'));
-              const prRaw = c.prob ?? c.tsaProb ?? c.pTrue ?? (solved ? Number(solved.overProb).toFixed(1) : null);
-              const pr = prRaw != null ? prRaw : '—';
-              return `<span class="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px]"><strong class="text-white">${c.cat}</strong> Over <span class="text-emerald-300 font-bold">${ln}</span> <span class="text-amber-300">(${pr}%)</span></span>`;
-            }).join('') : '<span class="text-slate-400">Open Engine 4 tab for full model breakdown.</span>'}</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-300 mb-1.5">5. Last 5 Game Log</div>
+            <div class="space-y-1.5">${l5Rows.length ? l5Rows.map(c => `<div class="flex items-center justify-between gap-2 text-[11px]"><span class="font-bold text-slate-300 w-10">${c.cat}</span><div class="flex flex-wrap gap-1">${c.logs.slice(-5).map(v => `<span class="rounded bg-slate-950 border border-slate-800 px-1.5 py-0.5 tabular-nums text-white">${v}</span>`).join('')}</div></div>`).join('') : '<div class="text-slate-400">No L5 game log loaded yet.</div>'}</div>
           </div>
+
+          <!-- 6. Player Performance Tracker -->
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div class="text-[10px] font-bold uppercase text-amber-400">4. Active Streaks</div>
-            <div class="mt-1.5 space-y-1">${streakRows.length ? streakRows.slice(0,5).map(c => `<div class="flex items-center justify-between border-b border-slate-800/60 pb-1 last:border-0"><span class="text-slate-200 font-semibold">${c.cat}</span>${(() => { const s = calcLogStreak(c); return `<span class="text-amber-300 font-bold">${s.streak}G Streak &bull; Over ${s.line} (${s.hits}/${s.total}, ${s.hitPct})</span>`; })()}</div>`).join('') : '<div class="text-slate-400">No active streaks recorded on current slate.</div>'}</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5">6. Player Performance Tracker</div>
+            <div class="overflow-x-auto"><table class="w-full text-left tabular-nums text-[11px]">
+              <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1 pr-2">Cat</th><th class="py-1 pr-2">Line</th><th class="py-1 pr-2">Streak</th><th class="py-1 pr-2 text-right">Avg</th><th class="py-1 pr-2 text-right">Med</th><th class="py-1 pr-2 text-right">Floor</th><th class="py-1 pr-2 text-right">Ceil</th><th class="py-1 pr-2 text-right">Hit%</th><th class="py-1 text-right">CV%</th></tr></thead>
+              <tbody class="divide-y divide-slate-800/60">${cats.length ? cats.map(c => {
+                const m = calcMetrics(c);
+                return `<tr><td class="py-1 pr-2 font-bold text-white">${c.cat}</td><td class="py-1 pr-2 text-emerald-300">O ${m.refLine}</td><td class="py-1 pr-2 font-bold ${m.streak >= 3 ? 'text-amber-300' : 'text-slate-300'}">${m.streak}G</td><td class="py-1 pr-2 text-right text-slate-200">${c.mean != null ? Number(c.mean).toFixed(1) : '—'}</td><td class="py-1 pr-2 text-right text-slate-300">${isNaN(m.med) ? '—' : m.med}</td><td class="py-1 pr-2 text-right text-amber-300">${isNaN(m.minV) ? '—' : m.minV}</td><td class="py-1 pr-2 text-right text-cyan-300">${isNaN(m.maxV) ? '—' : m.maxV}</td><td class="py-1 pr-2 text-right text-cyan-300">${isNaN(m.hitPct) ? '—' : `${m.hits}/${m.total} (${m.hitPct}%)`}</td><td class="py-1 text-right text-slate-400">${isNaN(m.cv) ? '—' : m.cv.toFixed(1) + '%'}</td></tr>`;
+              }).join('') : '<tr><td colspan="9" class="py-2 text-slate-400">No tracked rows loaded yet.</td></tr>'}</tbody>
+            </table></div>
           </div>
-          <details class="rounded-xl border border-slate-800 bg-slate-900/70 p-3" open>
-            <summary class="text-[10px] font-bold uppercase text-cyan-300 cursor-pointer">5. Last 5 Game Log (Click to collapse)</summary>
-            <div class="mt-2 space-y-1.5">${l5Rows.length ? l5Rows.map(c => `<div class="flex items-center justify-between gap-2 text-[11px]"><span class="font-bold text-slate-300 w-12">${c.cat}</span><div class="flex flex-wrap gap-1">${c.logs.slice(-5).map(v => `<span class="rounded bg-slate-950 border border-slate-800 px-1.5 py-0.5 tabular-nums text-white">${v}</span>`).join('')}</div></div>`).join('') : '<div class="text-slate-400">No L5 game log loaded for this player yet.</div>'}</div>
-          </details>
         </div>`;
       } else if (tab === 'engine4') {
         content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">
           <div class="font-mono text-[11px] text-cyan-300 bg-slate-950 p-2 rounded-lg">P(Over) = 1 - normCdf((Line - μ) / σ)</div>
           <table class="w-full text-left"><thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1.5">Cat</th><th class="py-1.5">Avg (μ)</th><th class="py-1.5">Line</th><th class="py-1.5">True Prob</th></tr></thead>
-          <tbody class="divide-y divide-slate-800/70">${cats.length ? cats.map(c => `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${c.mean != null ? Number(c.mean).toFixed(1) : (c.avg ?? '—')}</td><td class="text-emerald-300">${(typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null) ? solvePropAtThreshold(c.mean, c.sd, (state && state.threshold) || 80, c.cat).overLine : (c.line ?? c.overLine ?? '—')}</td><td class="text-amber-300">${(typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null) ? Number(solvePropAtThreshold(c.mean, c.sd, (state && state.threshold) || 80, c.cat).overProb).toFixed(1) : (c.prob ?? c.tsaProb ?? c.pTrue ?? '—')}%</td></tr>`).join('') : '<tr><td colspan="4" class="py-3 text-slate-400">No active slate props loaded for this player.</td></tr>'}</tbody></table>
+          <tbody class="divide-y divide-slate-800/70">${cats.length ? cats.map(c => {
+            const m = calcMetrics(c);
+            return `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${c.mean != null ? Number(c.mean).toFixed(1) : (c.avg ?? '—')}</td><td class="text-emerald-300">${m.refLine}</td><td class="text-amber-300">${isNaN(m.prob) ? '—' : m.prob.toFixed(1)}%</td></tr>`;
+          }).join('') : '<tr><td colspan="4" class="py-3 text-slate-400">No active slate props loaded for this player.</td></tr>'}</tbody></table>
         </div>`;
       } else if (tab === 'streaks') {
-        const calcS = (c) => {
-          const logs = Array.isArray(c.logs) ? c.logs.map(Number).filter(n => !isNaN(n)) : [];
-          if (!logs.length) return { streak: Number(c.streak) || 0, hits: 0, total: 0, hitPct: '—', line: '—' };
-          const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null)
-            ? solvePropAtThreshold(c.mean, c.sd, 80, c.cat) : null;
-          const refLine = Number(solved ? solved.overLine : (c.line ?? c.overLine ?? (c.mean != null ? Math.floor(Number(c.mean) * 2) / 2 - 0.5 : 0)));
-          let st = 0;
-          for (let i = logs.length - 1; i >= 0; i--) { if (logs[i] > refLine) st++; else break; }
-          const hits = logs.filter(v => v > refLine).length;
-          return { streak: Math.max(st, Number(c.streak) || 0), hits, total: logs.length, hitPct: ((hits / logs.length) * 100).toFixed(0) + '%', line: refLine };
-        };
         content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-1.5">
           <div class="font-mono text-cyan-300 bg-slate-950 p-2 rounded-lg mb-2">Hit% = Hits ÷ Games • Active Streak = consecutive hits vs. 80%+ Safe Line</div>
           <table class="w-full text-left tabular-nums"><thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1.5">Cat</th><th class="py-1.5">80%+ Line</th><th class="py-1.5">Streak</th><th class="py-1.5">Hit Rate</th><th class="py-1.5">CV%</th><th class="py-1.5">Logs</th></tr></thead>
           <tbody class="divide-y divide-slate-800/60">${cats.length ? cats.map(c => {
-            const s = calcS(c);
-            const cv = (c.mean && c.sd) ? ((Number(c.sd) / Number(c.mean)) * 100).toFixed(1) + '%' : (c.cv ?? '—');
-            return `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td class="text-emerald-300">Over ${s.line}</td><td class="font-bold ${s.streak >= 3 ? 'text-amber-300' : 'text-slate-300'}">${s.streak}G</td><td class="text-cyan-300">${s.hits}/${s.total} (${s.hitPct})</td><td class="text-slate-300">${cv}</td><td class="text-slate-400">${s.total}G</td></tr>`;
+            const s = calcMetrics(c);
+            return `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td class="text-emerald-300">Over ${s.refLine}</td><td class="font-bold ${s.streak >= 3 ? 'text-amber-300' : 'text-slate-300'}">${s.streak}G</td><td class="text-cyan-300">${s.hits}/${s.total} (${isNaN(s.hitPct) ? '—' : s.hitPct + '%'})</td><td class="text-slate-300">${isNaN(s.cv) ? '—' : s.cv.toFixed(1) + '%'}</td><td class="text-slate-400">${s.total}G</td></tr>`;
           }).join('') : '<tr><td colspan="6" class="py-3 text-slate-400">No active slate logs loaded for this player yet.</td></tr>'}</tbody></table>
         </div>`;
       } else if (tab === 'floor') {
@@ -13976,57 +14080,92 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           <div class="font-mono text-emerald-300 bg-slate-950 p-2 rounded-lg">CV% = (σ ÷ μ) × 100 • Lower CV% = tighter, safer floor (80%+ solved in 0.5-unit steps)</div>
           <table class="w-full text-left tabular-nums"><thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1.5">Cat</th><th class="py-1.5">Avg (μ)</th><th class="py-1.5">Median</th><th class="py-1.5">Hist. Floor (Min)</th><th class="py-1.5">80%+ Safe Line</th><th class="py-1.5">Ceiling (Max)</th><th class="py-1.5">CV%</th></tr></thead>
           <tbody class="divide-y divide-slate-800/60">${cats.length ? cats.map(c => {
-            const logs = Array.isArray(c.logs) ? c.logs.map(Number).filter(n => !isNaN(n)).sort((a,b) => a-b) : [];
-            const med = logs.length ? (logs.length % 2 ? logs[Math.floor(logs.length/2)] : ((logs[logs.length/2-1]+logs[logs.length/2])/2).toFixed(1)) : '—';
-            const minV = logs.length ? logs[0] : '—';
-            const maxV = logs.length ? logs[logs.length-1] : '—';
-            const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null) ? solvePropAtThreshold(c.mean, c.sd, 80, c.cat) : null;
-            const safeLn = solved ? `Over ${solved.overLine} (${Number(solved.overProb).toFixed(0)}%)` : '—';
-            const cv = (c.mean && c.sd) ? ((Number(c.sd) / Number(c.mean)) * 100).toFixed(1) + '%' : '—';
-            return `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${c.mean != null ? Number(c.mean).toFixed(1) : '—'}</td><td class="text-slate-200">${med}</td><td class="text-amber-300 font-semibold">${minV}</td><td class="text-emerald-300 font-bold">${safeLn}</td><td class="text-cyan-300">${maxV}</td><td class="text-slate-300">${cv}</td></tr>`;
-          }).join('') : '<tr><td colspan="7" class="py-3 text-slate-400">No historical logs loaded for this player on tonight\'s slate.</td></tr>'}</tbody></table>
+            const m = calcMetrics(c);
+            const safeLn = !isNaN(m.prob) ? `Over ${m.refLine} (${m.prob.toFixed(0)}%)` : '—';
+            return `<tr><td class="py-1.5 font-bold text-white">${c.cat}</td><td>${c.mean != null ? Number(c.mean).toFixed(1) : '—'}</td><td class="text-slate-200">${isNaN(m.med) ? '—' : m.med}</td><td class="text-amber-300 font-semibold">${isNaN(m.minV) ? '—' : m.minV}</td><td class="text-emerald-300 font-bold">${safeLn}</td><td class="text-cyan-300">${isNaN(m.maxV) ? '—' : m.maxV}</td><td class="text-slate-300">${isNaN(m.cv) ? '—' : m.cv.toFixed(1) + '%'}</td></tr>`;
+          }).join('') : '<tr><td colspan="7" class="py-3 text-slate-400">No historical logs loaded for this player yet.</td></tr>'}</tbody></table>
         </div>`;
       } else if (tab === 'h2h') {
+        const oppStarters = mInfo ? mInfo.oppStarters.map(parseStarter).filter(x => x.name) : [];
+        const myPosG = posGroup(activePObj.pos);
+        let primaryIdx = oppStarters.findIndex(s => myPosG && posGroup(s.pos) === myPosG);
+        if (primaryIdx < 0 && oppStarters.length) primaryIdx = 0;
+        const primaryOpp = primaryIdx >= 0 ? oppStarters[primaryIdx] : null;
+
+        if (primaryOpp && !oppStarterCache && !oppStarterLoading) {
+          oppStarterLoading = true;
+          const base = (typeof state !== 'undefined' && state.backendUrl ? state.backendUrl : (localStorage.getItem('tsa_odds_backend_url') || 'https://tsa-odds-backend.onrender.com')).replace(/\/+$/, '');
+          fetch(`${base}/api/nba/player-profile?name=${encodeURIComponent(primaryOpp.name)}&team=${encodeURIComponent(oppAbbr)}`)
+            .then(r => r.json())
+            .then(j => {
+              oppStarterLoading = false;
+              if (j && j.ok && j.player) oppStarterCache = j.player;
+              if (!modal.classList.contains('hidden') && activeTab === 'h2h') renderP('h2h');
+            })
+            .catch(() => { oppStarterLoading = false; });
+        }
+
         const recent = Array.isArray(activePObj.recentGames) ? activePObj.recentGames : [];
-        const muStr = String(activePObj.matchup || '');
-        const muParts = muStr.replace(/@|vs\.?/i, ' ').split(/\s+/).map(s => s.replace(/[^A-Z]/gi, '').toUpperCase()).filter(s => s.length >= 2 && s.length <= 4);
-        const oppAbbr = muParts.find(x => x !== tAbbr) || '';
         const h2hOnly = oppAbbr ? recent.filter(g => String(g.opp || '').toUpperCase() === oppAbbr) : [];
         const showRows = h2hOnly.length ? h2hOnly : recent;
-        const headerNote = h2hOnly.length
-          ? `Showing ${h2hOnly.length} logged game${h2hOnly.length === 1 ? '' : 's'} for ${displayName} vs. ${oppAbbr}`
-          : (recent.length ? `No recent game vs. ${oppAbbr || 'tonight\'s opponent'} in the last ${recent.length} logged games — showing full L${recent.length} opponent splits.` : `Open a non-slate player or wait for live game logs to view opponent splits for ${displayName}.`);
-        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 text-xs space-y-2.5">
-          <div class="rounded-lg bg-slate-950 border border-slate-800 px-3 py-1.5 text-[11px] text-cyan-300">${headerNote}</div>
-          ${showRows.length ? `<div class="overflow-x-auto"><table class="w-full text-left tabular-nums text-[11px]">
-            <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1.5 pr-2">Date</th><th class="py-1.5 pr-2">Opp</th><th class="py-1.5 pr-2">Res</th><th class="py-1.5 pr-2 text-right">MIN</th><th class="py-1.5 pr-2 text-right">PTS</th><th class="py-1.5 pr-2 text-right">REB</th><th class="py-1.5 pr-2 text-right">AST</th><th class="py-1.5 pr-2 text-right">3PM</th><th class="py-1.5 pr-2 text-right">BLK</th><th class="py-1.5 pr-2 text-right">STL</th><th class="py-1.5 text-right">PRA</th></tr></thead>
-            <tbody class="divide-y divide-slate-800/60">${showRows.map(g => {
-              const dt = g.date ? String(g.date).slice(5, 10) : '—';
-              const resCls = String(g.result || '').startsWith('W') ? 'text-emerald-300' : (String(g.result || '').startsWith('L') ? 'text-rose-300' : 'text-slate-300');
-              return `<tr><td class="py-1.5 pr-2 text-slate-400 whitespace-nowrap">${dt}</td><td class="py-1.5 pr-2 font-bold text-white whitespace-nowrap">${g.atVs || ''} ${g.opp || '—'}</td><td class="py-1.5 pr-2 ${resCls} whitespace-nowrap">${g.result || ''} ${g.score || ''}</td><td class="py-1.5 pr-2 text-right text-slate-300">${g.min || '—'}</td><td class="py-1.5 pr-2 text-right font-bold text-white">${g.PTS ?? '—'}</td><td class="py-1.5 pr-2 text-right text-slate-200">${g.REB ?? '—'}</td><td class="py-1.5 pr-2 text-right text-slate-200">${g.AST ?? '—'}</td><td class="py-1.5 pr-2 text-right text-cyan-300">${g['3PM'] ?? '—'}</td><td class="py-1.5 pr-2 text-right text-amber-300">${g.BLK ?? '—'}</td><td class="py-1.5 pr-2 text-right text-amber-300">${g.STL ?? '—'}</td><td class="py-1.5 text-right font-semibold text-emerald-300">${g.PRA ?? '—'}</td></tr>`;
-            }).join('')}</tbody>
-          </table></div>` : `<div class="text-slate-400 py-2">No opponent split logs available yet for ${displayName}.</div>`}
+
+        const oppCatMean = (k) => {
+          if (!oppStarterCache || !Array.isArray(oppStarterCache.cats)) return NaN;
+          const f = oppStarterCache.cats.find(x => String(x.cat || '').toUpperCase() === k);
+          return f && f.mean != null ? Number(f.mean) : NaN;
+        };
+        const myCatMean = (k) => {
+          const f = cats.find(x => String(x.cat || '').toUpperCase() === k);
+          return f && f.mean != null ? Number(f.mean) : NaN;
+        };
+
+        content = `<div class="space-y-3 text-xs">
+          ${oppAbbr ? `<div class="rounded-xl border border-cyan-500/30 bg-cyan-950/20 p-3 space-y-2">
+            <div class="flex items-center justify-between"><span class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">${oppAbbr} Starting Five Matchup (${mInfo.matchup})</span><span class="text-[10px] text-slate-400">Click any starter to preview</span></div>
+            <div class="grid gap-1.5 sm:grid-cols-5">${oppStarters.length ? oppStarters.map((st, idx) => {
+              const isPrim = idx === primaryIdx;
+              const safe = st.name.replace(/'/g, "\\'");
+              return `<button type="button" onclick="window.openTsa33bPlayerProfile('${safe}','${oppAbbr}')" class="rounded-lg border p-2 text-left transition ${isPrim ? 'border-emerald-500 bg-emerald-950/35' : 'border-slate-700 bg-slate-950 hover:border-cyan-500/50'}">
+                ${isPrim ? '<div class="text-[8px] font-extrabold uppercase text-emerald-300 mb-0.5">Primary Matchup</div>' : `<div class="text-[9px] text-slate-400 mb-0.5">${st.pos || 'Starter'}</div>`}
+                <div class="font-bold text-white text-[11px] leading-tight">${st.name}</div>
+              </button>`;
+            }).join('') : `<div class="col-span-5 text-slate-400 text-[11px]">No starting five posted yet for ${oppAbbr}.</div>`}</div>
+          </div>` : `<div class="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-[11px] text-slate-300">No active matchup scheduled for ${tAbbr || 'this player'} right now — showing L10 opponent splits below.</div>`}
+
+          ${primaryOpp ? `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Side-by-Side Primary Matchup: ${displayName} (${tAbbr}) vs. ${primaryOpp.name} (${oppAbbr})</div>
+            ${oppStarterLoading ? `<div class="text-cyan-300 text-[11px]">Loading live stats for ${primaryOpp.name}...</div>` : `<div class="overflow-x-auto"><table class="w-full text-center tabular-nums text-[11px]">
+              <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1 text-left">Player</th><th>PTS</th><th>REB</th><th>AST</th><th>3PM</th><th>BLK</th><th>STL</th><th>PRA</th></tr></thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr><td class="py-1.5 text-left font-bold text-white">${displayName}</td>${['PTS','REB','AST','3PM','BLK','STL','PRA'].map(k => { const v = myCatMean(k); return `<td>${isNaN(v) ? '—' : v.toFixed(1)}</td>`; }).join('')}</tr>
+                <tr><td class="py-1.5 text-left font-bold text-cyan-300">${primaryOpp.name}</td>${['PTS','REB','AST','3PM','BLK','STL','PRA'].map(k => { const v = oppCatMean(k); return `<td>${isNaN(v) ? '—' : v.toFixed(1)}</td>`; }).join('')}</tr>
+                <tr class="bg-slate-950/60"><td class="py-1.5 text-left text-[10px] font-bold text-slate-400">Edge (+/-)</td>${['PTS','REB','AST','3PM','BLK','STL','PRA'].map(k => { const a = myCatMean(k), b = oppCatMean(k); if (isNaN(a) || isNaN(b)) return '<td class="text-slate-500">—</td>'; const d = a - b; return `<td class="font-bold ${d > 0 ? 'text-emerald-300' : (d < 0 ? 'text-rose-300' : 'text-slate-300')}">${d > 0 ? '+' : ''}${d.toFixed(1)}</td>`; }).join('')}</tr>
+              </tbody>
+            </table></div>`}
+          </div>` : ''}
+
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-300">${h2hOnly.length ? `Past H2H Games vs. ${oppAbbr} (${h2hOnly.length})` : `Recent L${showRows.length} Opponent Splits`}</div>
+            ${showRows.length ? `<div class="overflow-x-auto"><table class="w-full text-left tabular-nums text-[11px]">
+              <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1 pr-2">Date</th><th class="py-1 pr-2">Opp</th><th class="py-1 pr-2">Res</th><th class="py-1 pr-2 text-right">MIN</th><th class="py-1 pr-2 text-right">PTS</th><th class="py-1 pr-2 text-right">REB</th><th class="py-1 pr-2 text-right">AST</th><th class="py-1 pr-2 text-right">3PM</th><th class="py-1 pr-2 text-right">BLK</th><th class="py-1 pr-2 text-right">STL</th><th class="py-1 text-right">PRA</th></tr></thead>
+              <tbody class="divide-y divide-slate-800/60">${showRows.map(g => {
+                const dt = g.date ? String(g.date).slice(5, 10) : '—';
+                const resCls = String(g.result || '').startsWith('W') ? 'text-emerald-300' : (String(g.result || '').startsWith('L') ? 'text-rose-300' : 'text-slate-300');
+                return `<tr><td class="py-1 pr-2 text-slate-400 whitespace-nowrap">${dt}</td><td class="py-1 pr-2 font-bold text-white whitespace-nowrap">${g.atVs || ''} ${g.opp || '—'}</td><td class="py-1 pr-2 ${resCls} whitespace-nowrap">${g.result || ''} ${g.score || ''}</td><td class="py-1 pr-2 text-right text-slate-300">${g.min || '—'}</td><td class="py-1 pr-2 text-right font-bold text-white">${g.PTS ?? '—'}</td><td class="py-1 pr-2 text-right text-slate-200">${g.REB ?? '—'}</td><td class="py-1 pr-2 text-right text-slate-200">${g.AST ?? '—'}</td><td class="py-1 pr-2 text-right text-cyan-300">${g['3PM'] ?? '—'}</td><td class="py-1 pr-2 text-right text-amber-300">${g.BLK ?? '—'}</td><td class="py-1 pr-2 text-right text-amber-300">${g.STL ?? '—'}</td><td class="py-1 text-right font-semibold text-emerald-300">${g.PRA ?? '—'}</td></tr>`;
+              }).join('')}</tbody>
+            </table></div>` : `<div class="text-slate-400 py-2">No recent game splits available yet for ${displayName}.</div>`}
+          </div>
         </div>`;
       } else if (tab === 'mismatch') {
-        const muStr = String(activePObj.matchup || '');
-        const muParts = muStr.replace(/@|vs\.?/i, ' ').split(/\s+/).map(s => s.replace(/[^A-Z]/gi, '').toUpperCase()).filter(s => s.length >= 2 && s.length <= 4);
-        const oppAbbr = muParts.find(x => x !== tAbbr) || '';
         const tmOv = (typeof getTeamOverviewData === 'function' && tAbbr) ? (getTeamOverviewData(tAbbr) || {}) : {};
         const oppOv = (typeof getTeamOverviewData === 'function' && oppAbbr) ? (getTeamOverviewData(oppAbbr) || {}) : {};
         const tmOrtg = parseFloat(tmOv.ortg), oppDrtg = parseFloat(oppOv.drtg);
         const offEdge = (!isNaN(tmOrtg) && !isNaN(oppDrtg)) ? (tmOrtg - oppDrtg) : NaN;
         const offEdgeStr = isNaN(offEdge) ? (tmOv.ortg ? `ORtg ${tmOv.ortg}` : '—') : `${offEdge >= 0 ? '+' : ''}${offEdge.toFixed(1)} vs ${oppAbbr}`;
-        const oppRk = parseInt(String(oppOv.leagueRk || '').replace(/[^0-9]/g, ''), 10);
         const defTier = !isNaN(oppDrtg)
           ? (oppDrtg >= 115.5 ? { label: 'Soft (Target Over)', cls: 'text-emerald-300' } : (oppDrtg <= 110.5 ? { label: 'Elite (Tough)', cls: 'text-rose-300' } : { label: 'Average Tier', cls: 'text-amber-300' }))
           : { label: oppAbbr ? `Rank ${oppOv.leagueRk || '—'}` : 'Season Baseline', cls: 'text-cyan-300' };
-        let bestCat = null, bestProb = -1;
-        cats.forEach(c => {
-          const solved = (typeof solvePropAtThreshold === 'function' && c.mean != null && c.sd != null) ? solvePropAtThreshold(c.mean, c.sd, 80, c.cat) : null;
-          const pr = solved ? Number(solved.overProb) : (c.prob != null ? Number(c.prob) : NaN);
-          if (!isNaN(pr) && pr > bestProb) { bestProb = pr; bestCat = { cat: c.cat, line: solved ? solved.overLine : (c.line ?? '—'), prob: pr }; }
-        });
-        const edgeVal = bestCat ? +(bestCat.prob - 52.38).toFixed(1) : NaN;
+        const edgeVal = bestE4 ? +(bestE4.m.prob - 52.38).toFixed(1) : NaN;
         const edgeStr = isNaN(edgeVal) ? '—' : `${edgeVal >= 0 ? '+' : ''}${edgeVal}%`;
         const edgeCls = (!isNaN(edgeVal) && edgeVal >= 10) ? 'text-emerald-300' : ((!isNaN(edgeVal) && edgeVal >= 0) ? 'text-amber-300' : 'text-rose-300');
         content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-3">
@@ -14044,7 +14183,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
             <div class="rounded-lg bg-slate-950 border border-slate-800 p-3">
               <div class="text-[10px] uppercase tracking-wider text-slate-400">Model Edge % (35B)</div>
               <div class="font-extrabold ${edgeCls} text-sm mt-1">${edgeStr}</div>
-              <div class="text-[10px] text-slate-400 mt-0.5">${bestCat ? `Best: ${bestCat.cat} Over ${bestCat.line} (${bestCat.prob.toFixed(1)}% vs -110)` : 'No prop projections loaded'}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${bestE4 ? `Best: ${bestE4.c.cat} Over ${bestE4.m.refLine} (${bestE4.m.prob.toFixed(1)}% vs -110)` : 'No prop projections loaded'}</div>
             </div>
           </div>
           <div class="rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2 text-[11px] text-slate-300">
@@ -14052,45 +14191,81 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           </div>
         </div>`;
       } else {
-        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">${cats.filter(c => Array.isArray(c.logs) && c.logs.length).map(c => `<div><div class="font-bold text-white mb-1">${c.cat} (${c.logs.length}G)</div><div class="flex flex-wrap gap-1">${c.logs.map(v => `<span class="rounded bg-slate-950 border border-slate-800 px-1.5 py-0.5 tabular-nums text-slate-200">${v}</span>`).join('')}</div></div>`).join('') || `<div class="text-slate-300">Full 2026-27 game log for ${displayName} loads via AllSportsAPI.</div>`}</div>`;
+        content = `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-2">${cats.filter(c => Array.isArray(c.logs) && c.logs.length).map(c => `<div><div class="font-bold text-white mb-1">${c.cat} (${c.logs.length}G)</div><div class="flex flex-wrap gap-1">${c.logs.map(v => `<span class="rounded bg-slate-950 border border-slate-800 px-1.5 py-0.5 tabular-nums text-slate-200">${v}</span>`).join('')}</div></div>`).join('') || `<div class="text-slate-300">Full 2026-27 game log for ${displayName} loads automatically.</div>`}</div>`;
       }
+
       const bg = (typeof TEAM_COLORS !== 'undefined' && TEAM_COLORS[tAbbr]) || '#0f172a';
+      const headshotHtml = activePObj.headshot
+        ? `<img src="${activePObj.headshot}" alt="${displayName}" onerror="this.style.display='none'" class="w-12 h-12 rounded-full object-cover border border-slate-600 bg-slate-900" />`
+        : window.renderTsaLogoBadge(tAbbr, 44);
+
       modal.innerHTML = `<div class="w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 shadow-2xl flex flex-col">
-        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800" style="background:linear-gradient(135deg,${bg}44,#020617);"><div class="flex items-center gap-3">${window.renderTsaLogoBadge(tAbbr, 40)}<div><h2 class="text-lg font-extrabold text-white">${displayName}</h2><p class="text-[11px] text-slate-300">${tAbbr || 'NBA'} &bull; Personalized Player Preview</p></div></div><button id="closeTsa33bPlayer" type="button" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200">Close</button></div>
+        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 py-3 border-b border-slate-800" style="background:linear-gradient(135deg,${bg}44,#020617);">
+          <div class="flex items-center gap-2 min-w-0">${window.renderTsaLogoBadge(tAbbr, 30)}<div class="min-w-0"><div class="text-xs font-extrabold text-white truncate">${tAbbr || 'NBA'}</div><div class="text-[10px] text-slate-300 truncate">${activePObj.pos || 'Active'}${oppAbbr ? ` • vs ${oppAbbr}` : ''}</div></div></div>
+          <div class="flex flex-col items-center text-center gap-1">${headshotHtml}<h2 class="text-base sm:text-lg font-extrabold text-white leading-tight whitespace-nowrap">${displayName}</h2></div>
+          <div class="flex items-center justify-end gap-1.5">
+            ${bestE4 ? `<button id="tsa33bPlayPropBtn" type="button" class="rounded-lg border border-emerald-400/60 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/35 whitespace-nowrap">Play Prop</button>` : ''}
+            <button id="closeTsa33bPlayer" type="button" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-200">Close</button>
+          </div>
+        </div>
         <div class="flex flex-wrap gap-1.5 border-b border-slate-800 bg-slate-900/60 px-4 py-2">${PTABS.map(([id, label]) => `<button type="button" data-p-tab="${id}" class="rounded-lg border px-2.5 py-1 text-[11px] font-bold ${tab === id ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300' : 'border-slate-700 bg-slate-900 text-slate-300'}">${label}</button>`).join('')}</div>
         <div class="overflow-auto p-4">${content}</div>
       </div>`;
       modal.classList.remove('hidden');
       modal.querySelector('#closeTsa33bPlayer').onclick = () => modal.classList.add('hidden');
+      const playBtn = modal.querySelector('#tsa33bPlayPropBtn');
+      if (playBtn && bestE4) {
+        playBtn.onclick = () => {
+          if (typeof addSlipLeg === 'function') {
+            addSlipLeg({ label: `${displayName} (${tAbbr}) — ${bestE4.c.cat} Over ${bestE4.m.refLine}`, prob: bestE4.m.prob, type: 'PROP' });
+          }
+          playBtn.textContent = `Added ${bestE4.c.cat} O ${bestE4.m.refLine} ✓`;
+          playBtn.classList.add('bg-emerald-500', 'text-slate-950');
+        };
+      }
       modal.querySelectorAll('[data-p-tab]').forEach(b => b.onclick = () => { activeTab = b.dataset.pTab; renderP(activeTab); });
     };
+
     renderP('preview');
-    if (!cats.length && cleanName && cleanName.toLowerCase() !== 'select a player') {
-      isLoadingLive = true;
-      renderP(activeTab);
+
+    // Fetch live v8 profile when player lacks game logs OR lacks headshot/shooting splits
+    const needsEnrich = !cats.length || !activePObj.seasonSplits || !activePObj.headshot;
+    if (needsEnrich && cleanName && cleanName.toLowerCase() !== 'select a player') {
+      if (!cats.length) { isLoadingLive = true; renderP(activeTab); }
       const base = (typeof state !== 'undefined' && state.backendUrl
         ? state.backendUrl
         : (localStorage.getItem('tsa_odds_backend_url') || 'https://tsa-odds-backend.onrender.com')).replace(/\/+$/, '');
-      const q = `name=${encodeURIComponent(cleanName)}${teamAbbr ? `&team=${encodeURIComponent(teamAbbr)}` : ''}`;
+      const q = `name=${encodeURIComponent(cleanName)}${tAbbr ? `&team=${encodeURIComponent(tAbbr)}` : ''}`;
       fetch(`${base}/api/nba/player-profile?${q}`)
         .then(r => r.json().then(j => ({ ok: r.ok, j })))
         .then(({ ok, j }) => {
           isLoadingLive = false;
-          if (ok && j && j.ok && j.player && Array.isArray(j.player.cats) && j.player.cats.length) {
+          if (ok && j && j.ok && j.player) {
             window.__tsaLiveProfileCache[cacheKey] = j.player;
-            activePObj = j.player;
-            displayName = j.player.name || displayName;
-            tAbbr = String(j.player.team || tAbbr || '').toUpperCase();
-            cats = j.player.cats;
+            if (!cats.length && Array.isArray(j.player.cats) && j.player.cats.length) {
+              activePObj = j.player;
+              cats = j.player.cats;
+              tAbbr = normT(j.player.team || tAbbr);
+              displayName = j.player.name || displayName;
+            } else {
+              activePObj = {
+                ...activePObj,
+                headshot: j.player.headshot || activePObj.headshot,
+                seasonSplits: j.player.seasonSplits || activePObj.seasonSplits,
+                recentGames: (Array.isArray(j.player.recentGames) && j.player.recentGames.length) ? j.player.recentGames : activePObj.recentGames,
+                gamesLogged: j.player.gamesLogged || activePObj.gamesLogged,
+                pos: activePObj.pos || j.player.pos
+              };
+            }
             liveFetchErr = '';
-          } else {
-            liveFetchErr = (j && j.error) ? j.error : 'Upload backend v7 to load full 30-team player logs.';
+          } else if (!cats.length) {
+            liveFetchErr = (j && j.error) ? j.error : 'Upload backend v8 to load full 30-team player logs.';
           }
           if (!modal.classList.contains('hidden')) renderP(activeTab);
         })
         .catch(() => {
           isLoadingLive = false;
-          liveFetchErr = 'Could not reach backend for live player logs (check backend v7 deploy).';
+          if (!cats.length) liveFetchErr = 'Could not reach backend for live player logs (check backend v8 deploy).';
           if (!modal.classList.contains('hidden')) renderP(activeTab);
         });
     }
