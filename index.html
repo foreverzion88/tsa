@@ -13886,9 +13886,9 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     window.__tsaLiveProfileCache = window.__tsaLiveProfileCache || {};
     const cacheKey = `${cleanName.toLowerCase()}|${normT(teamAbbr)}`;
     const liveCached = window.__tsaLiveProfileCache[cacheKey];
-    let activePObj = (Array.isArray(pObj.cats) && pObj.cats.length)
-      ? { ...pObj, ...(liveCached ? { headshot: liveCached.headshot || pObj.headshot, seasonSplits: liveCached.seasonSplits || pObj.seasonSplits, recentGames: liveCached.recentGames || pObj.recentGames, gamesLogged: liveCached.gamesLogged || pObj.gamesLogged, pos: pObj.pos || liveCached.pos } : {}) }
-      : (liveCached || pObj);
+    let activePObj = (liveCached && Array.isArray(liveCached.cats) && liveCached.cats.length)
+      ? { ...pObj, ...liveCached, matchup: pObj.matchup || liveCached.matchup }
+      : pObj;
     let displayName = activePObj.name || activePObj.player || playerName || 'Player';
     let tAbbr = normT(resolveT(activePObj) || teamAbbr || '');
     let cats = Array.isArray(activePObj.cats) ? activePObj.cats : [];
@@ -14260,7 +14260,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           </div>` : `<div class="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-[11px] text-slate-300">No active matchup scheduled for ${tAbbr || 'this player'} right now — showing L10 opponent splits below.</div>`}
 
           ${primaryOpp ? `<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Side-by-Side Primary Matchup: ${displayName} (${posFull}) vs. ${primaryOpp.name} (${fullPosLabel(primaryOpp.pos)})</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Side-by-Side Primary Matchup: ${displayName} (${posFull.split(' (')[0]}) vs. ${primaryOpp.name} (${fullPosLabel(primaryOpp.pos).split(' (')[0]})</div>
             ${oppStarterLoading ? `<div class="text-cyan-300 text-[11px]">Loading live stats for ${primaryOpp.name}...</div>` : `<div class="overflow-x-auto"><table class="w-full text-center tabular-nums text-[11px]">
               <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1 text-left">Player</th><th>PTS</th><th>REB</th><th>AST</th><th>3PM</th><th>BLK</th><th>STL</th><th>PRA</th></tr></thead>
               <tbody class="divide-y divide-slate-800/60">
@@ -14307,7 +14307,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
             <div class="rounded-lg bg-slate-950 border border-slate-800 p-3">
               <div class="text-[10px] uppercase tracking-wider text-slate-400">Defense Tier (35E)</div>
               <div class="font-extrabold ${defTier.cls} text-sm mt-1">${defTier.label}</div>
-              <div class="text-[10px] text-slate-400 mt-0.5">${oppAbbr ? `${oppAbbr} DRtg ${oppOv.drtg ?? '—'} (${oppOv.leagueRk || '—'})` : `${tAbbr || 'Team'} Record ${tmOv.record || '—'} • L10 ${tmOv.l10 || '—'}`}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${oppAbbr ? `${oppAbbr} DRtg ${String(oppOv.drtg ?? '—').replace(/\s*\((#\d+)\)/, ' • $1 Def')}${oppOv.leagueRk ? ` • ${oppOv.leagueRk}` : ''}` : `${tAbbr || 'Team'} Record ${tmOv.record || '—'} • L10 ${tmOv.l10 || '—'}`}</div>
             </div>
             <div class="rounded-lg bg-slate-950 border border-slate-800 p-3">
               <div class="text-[10px] uppercase tracking-wider text-slate-400">Best Edge % (35B)</div>
@@ -14394,8 +14394,12 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           isLoadingLive = false;
           if (ok && j && j.ok && j.player) {
             window.__tsaLiveProfileCache[cacheKey] = j.player;
-            if (!cats.length && Array.isArray(j.player.cats) && j.player.cats.length) {
-              activePObj = j.player;
+            if (Array.isArray(j.player.cats) && j.player.cats.length) {
+              activePObj = {
+                ...activePObj,
+                ...j.player,
+                matchup: activePObj.matchup || j.player.matchup
+              };
               cats = j.player.cats;
               tAbbr = normT(j.player.team || tAbbr);
               displayName = j.player.name || displayName;
