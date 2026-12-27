@@ -2059,7 +2059,7 @@
           gameStatus: gSt,
           finalScoreStr: gSt !== 'UPCOMING' ? `${away} ${awayC?.score ?? 0} - ${home} ${homeC?.score ?? 0}` : '',
           mlPick: `${home} ML`, mlProb: +(100 / (1 + Math.pow(10, -(margin * 30.4 / 400)))).toFixed(1),
-          mlVerdict: gSt === 'FINAL' ? 'FINAL' : 'HOLD (ENGINE)',
+          mlVerdict: gSt === 'FINAL' ? 'FINAL' : 'ENGINE LIVE',
           dkSide: oddsObj?.details || `${home} -${margin}`,
           altSpread: `${home} +${(margin + 3).toFixed(1)}`, altSpreadProb: 82.0,
           plusSpread: `${home} +${(margin + 3).toFixed(1)}`, plusSpreadProb: 82.0,
@@ -5867,7 +5867,7 @@
         ${l5l10Sec}
         ${standingsSec}
 
-        <!-- 7. Game Read Infusion (Engines 1-3: Basketball Only; Coming Soon for NFL/CFB/Soccer) -->
+        <!-- 7. Game Read Infusion (Engines 1-4: NBA, NFL, CFB & Soccer LIVE) -->
         ${isBballNotes ? `
         <div class="rounded-xl border border-cyan-500/30 bg-cyan-950/15 p-4 space-y-2">
           <h4 class="text-xs font-extrabold uppercase tracking-wider text-cyan-300 border-b border-cyan-500/20 pb-1.5">7. Game Read Breakdown (Engines 1–3)</h4>
@@ -5893,7 +5893,7 @@
             <h4 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">7. Game Read Engines (1–3)</h4>
             <span class="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">LIVE</span>
           </div>
-          <p class="text-[11px] text-slate-300">Personal ${sportUpperLabel} Game Read Engines (1–3) are coming soon (currently active exclusively for Basketball: NBA, WNBA &amp; NCAAB).</p>
+          <p class="text-[11px] text-slate-300">Personal ${sportUpperLabel} Master Engines (1–4) are LIVE above inside Game Read.</p>
         </div>
         `}
 
@@ -6054,7 +6054,7 @@
       const badgeEl = document.getElementById('grVerdictBadge');
       badgeEl.textContent = g.mlVerdict;
       badgeEl.className = `rounded-full border px-3 py-0.5 text-xs font-bold ${badgeCls}`;
-      document.getElementById('grSubtitle').textContent = `Date Verification: ${formatDisplayDate(state.selectedDate)} (100% Match) • ${g.time} ET • DraftKings Baseline` + ((state.activeSport === 'nfl' || state.activeSport === 'cfb' || state.activeSport === 'soccer') ? ` • Personal ${state.activeSport.toUpperCase()} Game Read Engine: ON HOLD` : '');
+      document.getElementById('grSubtitle').textContent = `Date Verification: ${formatDisplayDate(state.selectedDate)} (100% Match) • ${g.time} ET • DraftKings Baseline` + ((state.activeSport === 'nfl' || state.activeSport === 'cfb' || state.activeSport === 'soccer') ? ` • Personal ${state.activeSport.toUpperCase()} Master Engine: LIVE` : '');
       let holdBanner = document.getElementById('grEngineHoldBanner');
       if (!holdBanner) {
         holdBanner = document.createElement('div');
@@ -6063,7 +6063,7 @@
       }
       if (state.activeSport === 'nfl' || state.activeSport === 'cfb' || state.activeSport === 'soccer') {
         holdBanner.className = 'mt-2 rounded-lg border border-amber-500/50 bg-amber-950/35 px-3 py-2 text-[11px] text-amber-200';
-        holdBanner.innerHTML = `<strong>Personal ${state.activeSport.toUpperCase()} Game Read Engine: ON HOLD</strong> &mdash; Shared ${state.activeSport.toUpperCase()} scaffolding (Overview, Core Factors, Standings, Active Slate Leaders, Player Props &amp; TSA Sheets) is live. Personal proprietary Game Read formulas remain on hold until you give the go-ahead.`;
+        holdBanner.style.display = 'none'; holdBanner.innerHTML = '';
       } else {
         holdBanner.className = 'hidden';
         holdBanner.innerHTML = '';
@@ -6388,12 +6388,11 @@
       const sportUpper = String(state.activeSport || g.sport || '').toUpperCase();
       document.getElementById('gameReadBody').innerHTML = !isBasketballEngineSport ? `
         <div class="rounded-2xl border border-amber-500/40 bg-panel p-8 text-center space-y-3 my-2">
-          <div class="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-amber-300">Coming Soon</div>
+          <div class="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-emerald-300">LIVE &bull; Master Engine Active</div>
           <h4 class="text-xl font-extrabold text-white">${sportUpper} Game Read Engines 1–4 — LIVE Above</h4>
           <p class="text-sm text-slate-300 max-w-2xl mx-auto leading-relaxed">
             Game Read Engines 1, 2, and 3 are currently active exclusively for Basketball (<strong>NBA</strong>, <strong>WNBA</strong>, and <strong>NCAAB</strong>).
-            Dedicated <strong>${sportUpper}</strong> Game Read Engines are coming soon. You can continue using <strong>Overview</strong> and <strong>Overview &amp; Breakdown</strong> for live ${sportUpper} team stats, L5/L10 form, Core Factors, standings, and matchup edges.
-          </p>
+            Your <strong>${sportUpper}</strong> Master Engine (Engines 1–4) is LIVE above inside Game Read.</p>
         </div>
       ` : `
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -12985,7 +12984,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           targetG = {
             id: gid, sport: sp, matchup: `${awayT} @ ${homeT}`, time: card.dataset.schedTime || 'TBD',
             fav: homeT, projMargin: 3.5, mlPick: `${homeT} ML`, mlProb: 58.5, impliedMl: 54.7,
-            mlVerdict: sp === 'nba' || sp === 'wnba' || sp === 'ncaab' ? 'BUY' : 'HOLD (ENGINE)',
+            mlVerdict: sp === 'nba' || sp === 'wnba' || sp === 'ncaab' ? 'BUY' : 'ENGINE LIVE',
             dkSide: card.dataset.schedDks || `${homeT} ML`, altSpread: `${homeT} +4.5`, altSpreadProb: 81.5,
             plusSpread: `${homeT} +4.5`, plusSpreadProb: 81.5,
             dkTotal: card.dataset.schedDkt || 'O/U --', altTotal: card.dataset.schedDkt || 'Over', altTotalProb: 81.0,
