@@ -13706,9 +13706,16 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       || allPl.find(p => needle && String(p.name || p.player || '').toLowerCase().includes(needle))
       || allPl.find(p => lastName.length >= 3 && String(p.name || p.player || '').toLowerCase().endsWith(lastName))
       || { name: playerName || 'Select a Player', team: teamAbbr, cats: [] };
-    const displayName = pObj.name || pObj.player || playerName || 'Player';
-    const tAbbr = String(resolveT(pObj) || teamAbbr || '').toUpperCase();
-    const cats = Array.isArray(pObj.cats) ? pObj.cats : [];
+    window.__tsaLiveProfileCache = window.__tsaLiveProfileCache || {};
+    const cacheKey = `${cleanName.toLowerCase()}|${String(teamAbbr || '').toUpperCase()}`;
+    const liveCached = window.__tsaLiveProfileCache[cacheKey];
+    let activePObj = (Array.isArray(pObj.cats) && pObj.cats.length) ? pObj : (liveCached || pObj);
+    let displayName = activePObj.name || activePObj.player || playerName || 'Player';
+    let tAbbr = String(resolveT(activePObj) || teamAbbr || '').toUpperCase();
+    let cats = Array.isArray(activePObj.cats) ? activePObj.cats : [];
+    let isLoadingLive = false;
+    let liveFetchErr = '';
+    let activeTab = 'preview';
     let modal = document.getElementById('tsa33bPlayerModal');
     if (!modal) {
       modal = document.createElement('div');
@@ -13745,7 +13752,9 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
             <div class="text-[10px] font-bold uppercase text-cyan-400">1. Bio</div>
             <div class="text-slate-100 font-bold mt-1">${displayName} &bull; ${tAbbr || 'NBA'} ${pObj.pos ? '&bull; ' + pObj.pos : ''} ${pObj.matchup ? '&bull; ' + pObj.matchup : ''}</div>
-            ${!cats.length ? '<div class="mt-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-2.5 py-1.5 text-[11px] text-amber-200">No active slate prop logs are loaded for this player yet (full league roster logs sync via AllSportsAPI).</div>' : ''}
+            ${!cats.length ? (isLoadingLive
+              ? `<div class="mt-2 rounded-lg border border-cyan-500/40 bg-cyan-950/30 px-2.5 py-1.5 text-[11px] text-cyan-200">Loading live 2026-27 game logs for ${displayName} across all 30 NBA teams...</div>`
+              : `<div class="mt-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-2.5 py-1.5 text-[11px] text-amber-200">${liveFetchErr || 'No active slate prop logs are loaded for this player yet.'}</div>`) : ''}
           </div>
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
             <div class="text-[10px] font-bold uppercase text-cyan-400">2. 2026-27 Season Averages</div>
@@ -13830,9 +13839,38 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       </div>`;
       modal.classList.remove('hidden');
       modal.querySelector('#closeTsa33bPlayer').onclick = () => modal.classList.add('hidden');
-      modal.querySelectorAll('[data-p-tab]').forEach(b => b.onclick = () => renderP(b.dataset.pTab));
+      modal.querySelectorAll('[data-p-tab]').forEach(b => b.onclick = () => { activeTab = b.dataset.pTab; renderP(activeTab); });
     };
     renderP('preview');
+    if (!cats.length && cleanName && cleanName.toLowerCase() !== 'select a player') {
+      isLoadingLive = true;
+      renderP(activeTab);
+      const base = (typeof state !== 'undefined' && state.backendUrl
+        ? state.backendUrl
+        : (localStorage.getItem('tsa_odds_backend_url') || 'https://tsa-odds-backend.onrender.com')).replace(/\/+$/, '');
+      const q = `name=${encodeURIComponent(cleanName)}${teamAbbr ? `&team=${encodeURIComponent(teamAbbr)}` : ''}`;
+      fetch(`${base}/api/nba/player-profile?${q}`)
+        .then(r => r.json().then(j => ({ ok: r.ok, j })))
+        .then(({ ok, j }) => {
+          isLoadingLive = false;
+          if (ok && j && j.ok && j.player && Array.isArray(j.player.cats) && j.player.cats.length) {
+            window.__tsaLiveProfileCache[cacheKey] = j.player;
+            activePObj = j.player;
+            displayName = j.player.name || displayName;
+            tAbbr = String(j.player.team || tAbbr || '').toUpperCase();
+            cats = j.player.cats;
+            liveFetchErr = '';
+          } else {
+            liveFetchErr = (j && j.error) ? j.error : 'Upload backend v7 to load full 30-team player logs.';
+          }
+          if (!modal.classList.contains('hidden')) renderP(activeTab);
+        })
+        .catch(() => {
+          isLoadingLive = false;
+          liveFetchErr = 'Could not reach backend for live player logs (check backend v7 deploy).';
+          if (!modal.classList.contains('hidden')) renderP(activeTab);
+        });
+    }
   };
 
   // 5. Game Reader Inline Buttons — REAL Starters, Bench Rotation & Injuries/Outs per team (e.g., Phoenix)
