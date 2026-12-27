@@ -6000,8 +6000,17 @@
         const hmOvGr = typeof getTeamOverviewData === 'function' ? getTeamOverviewData(hmCodeGr) : {};
         const awVisGr = getTsaTeamVisual(awCodeGr, state.activeSport);
         const hmVisGr = getTsaTeamVisual(hmCodeGr, state.activeSport);
-        const awL5Gr = g.awayL5 || (awOvGr.l10 ? awOvGr.l10 : '--');
-        const hmL5Gr = g.homeL5 || (hmOvGr.l10 ? hmOvGr.l10 : '--');
+        const calcRealL5 = (ov, fallback) => {
+          if (fallback) return fallback;
+          const logs = Array.isArray(ov && ov.l10Logs) ? ov.l10Logs : [];
+          if (logs.length >= 5) {
+            const w = logs.slice(0, 5).filter(l => String(l.res || '').startsWith('W')).length;
+            return `${w}-${5 - w}`;
+          }
+          return '--';
+        };
+        const awL5Gr = calcRealL5(awOvGr, g.awayL5);
+        const hmL5Gr = calcRealL5(hmOvGr, g.homeL5);
         splitEl.innerHTML = `
           <div class="grid grid-cols-[1fr_auto_1fr] items-center">
             <div class="flex items-center gap-3 px-4 py-3" style="background:linear-gradient(135deg, ${awVisGr.primary}cc 0%, #0f172a 95%);">
@@ -13311,6 +13320,11 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     const colMl = document.getElementById('col-ml');
     const gridSec = colMl ? colMl.parentNode : null;
     if (gridSec) gridSec.classList.toggle('hidden', !!hide);
+    const kpi = document.getElementById('kpiStrip');
+    if (kpi) kpi.classList.toggle('hidden', !!hide);
+    const psLabel = document.getElementById('plusSpreadLabel');
+    const psBtn = psLabel ? psLabel.closest('button') : null;
+    if (psBtn) psBtn.classList.toggle('hidden', !!hide);
     const chartSec = document.getElementById('propsChartSection');
     if (chartSec && hide) chartSec.classList.add('hidden');
   }
@@ -13322,6 +13336,12 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
     setMarketGridHidden(false);
     const sb = document.getElementById('tsa33bLeagueStandingsBtn');
     if (sb) sb.className = 'rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-3 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25';
+    const curTab = (typeof state !== 'undefined' && state.activeTab) ? state.activeTab : 'ml';
+    document.querySelectorAll('.market-tab').forEach(btn => {
+      const isAct = btn.getAttribute('data-tab') === curTab;
+      btn.className = 'market-tab rounded-lg px-3 py-1 text-xs font-semibold transition ' +
+        (isAct ? 'bg-emerald-600 text-white shadow' : 'bg-panel text-slate-300 border border-slate-800 hover:bg-slate-800');
+    });
   }
 
   function syncInlineLeagueStandingsBar() {
@@ -13359,6 +13379,8 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         renderInlineStandingsPanel(activeStandingsTab);
         const sb = document.getElementById('tsa33bLeagueStandingsBtn');
         if (sb) sb.className = 'rounded-lg border border-emerald-500 bg-emerald-500 px-3 py-1 text-xs font-bold text-slate-950';
+        const mlActive = mBar.querySelector('.market-tab[data-tab="ml"]');
+        if (mlActive) mlActive.className = 'market-tab rounded-lg px-3 py-1 text-xs font-semibold transition bg-panel text-slate-300 border border-slate-800 hover:bg-slate-800';
       };
     }
     lsBar.style.setProperty('display', isSportView ? 'flex' : 'none', 'important');
@@ -13677,7 +13699,8 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       const raw = String(p.team || (p.badges || '').split('|').pop() || '').trim().toUpperCase();
       return (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[raw]) || raw;
     };
-    const needle = String(playerName || '').trim().toLowerCase();
+    const cleanName = String(playerName || '').trim().replace(/^(PG|SG|SF|PF|G|F|C|QB|RB|WR|TE|K|DST|GK|DF|MF|FW)\s+/i, '').trim();
+    const needle = cleanName.toLowerCase();
     const lastName = needle.split(/\s+/).filter(Boolean).pop() || '';
     const pObj = allPl.find(p => String(p.name || p.player || '').trim().toLowerCase() === needle)
       || allPl.find(p => needle && String(p.name || p.player || '').toLowerCase().includes(needle))
@@ -13879,6 +13902,11 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         if (el) el.classList.add('hidden');
       });
 
+      // Dim native Game Reader tabs so ONLY the clicked team/DNA/injury tab is highlighted!
+      ['grMainTabOverviewBtn', 'grMainTabPropsBtn', 'grMainTabNotesBtn', 'grMainTabReadBtn'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.className = 'rounded-lg px-4 py-1.5 text-xs font-bold transition bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800';
+      });
       [awayBtn, homeBtn, dnaBtn, injBtn].forEach(b => b.classList.remove('ring-2', 'ring-emerald-400', 'ring-cyan-400', 'ring-rose-400'));
       if (mode === 'away') awayBtn.classList.add('ring-2', 'ring-emerald-400');
       if (mode === 'home') homeBtn.classList.add('ring-2', 'ring-emerald-400');
@@ -13925,7 +13953,8 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
 
         const injList = collectTeamInjuries(g, tm, tmN, isAway);
         const mkPlayerChip = (name, borderCls, accentCls) => {
-          const safe = String(name).replace(/'/g, "\\'");
+          const cleanPName = String(name).replace(/^(PG|SG|SF|PF|G|F|C|QB|RB|WR|TE|K|DST|GK|DF|MF|FW)\s+/i, '').trim();
+          const safe = cleanPName.replace(/'/g, "\\'");
           const matched = teamPlayers.find(p => String(p.name || p.player || '').toLowerCase() === String(name).toLowerCase());
           const sub = matched && matched.pos ? `<span class="text-[10px] text-slate-400 ml-1">${matched.pos}</span>` : '';
           return `<button type="button" onclick="window.openTsa33bPlayerProfile('${safe}','${tmN}')" class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-left font-semibold text-white hover:${borderCls} transition">
