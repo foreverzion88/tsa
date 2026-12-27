@@ -3252,7 +3252,7 @@
           }
           const sVals = logs.slice(0, streak);
           const sAvg = streak > 0 ? (sVals.reduce((a, b) => a + b, 0) / streak).toFixed(2) : '0.00';
-          streakTxt = streak > 0 ? `${sAvg} Average ([${sVals.join(', ')}])` : `0 games (Missed last game)`;
+          streakTxt = streak > 0 ? `${streak} game${streak === 1 ? '' : 's'} (Avg ${sAvg}: [${sVals.join(', ')}])` : `0 games (Missed last game)`;
           const compSorted = sorted.filter(v => v > histFloor);
           compFloor = compSorted.length ? compSorted[0] : histFloor;
         }
@@ -14054,6 +14054,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
                 </div>
                 <div class="text-slate-200"><strong class="text-amber-300">Rank &amp; Record:</strong> ${ovD.leagueRk || '—'} &bull; ${ovD.record || '—'} (L10: ${ovD.l10 || '—'})</div>
                 <div class="text-slate-200"><strong class="text-cyan-300">Style &amp; Shooting:</strong> Pace ${pcD.pace ?? '—'} &bull; PPG ${ovD.ppg ?? '—'} &bull; TS% ${ovD.tsPct ?? '—'} &bull; eFG% ${ovD.efgPct ?? '—'} &bull; 3PM ${ovD.tpm ?? '—'}</div>
+                <div class="text-slate-200"><strong class="text-indigo-300">Box Stats:</strong> RPG ${ovD.rpg ?? '—'} &bull; APG ${ovD.apg ?? '—'} &bull; Stocks ${ovD.stocks ?? '—'}</div>
                 <div class="text-slate-200"><strong class="text-emerald-300">Coaching / Script:</strong> ${g.e1Notes ? String(g.e1Notes).slice(0, 140) : 'Rotations, lineups &amp; game script'}</div>
               </div>`;
             })()}
@@ -14154,8 +14155,9 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       btn.textContent = 'Open Player Preview';
       btn.onclick = () => {
         const rawTitle = (prTitle.textContent || '').replace('Open Player Preview', '').replace('Player Prop Full Read', '').trim();
-        const nameGuess = rawTitle.split('—')[0].split('•')[0].trim();
-        if (window.openTsa33bPlayerProfile) window.openTsa33bPlayerProfile(nameGuess, '');
+        const nameGuess = rawTitle.split('(')[0].split('—')[0].split('•')[0].trim();
+        const teamMatch = rawTitle.match(/\(([A-Z]{2,4})\b/);
+        if (window.openTsa33bPlayerProfile) window.openTsa33bPlayerProfile(nameGuess, teamMatch ? teamMatch[1] : '');
       };
       prTitle.parentNode.appendChild(btn);
     }
