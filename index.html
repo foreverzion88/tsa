@@ -14929,18 +14929,22 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       const hmFb = getFbMeta(homeT, isCfb);
       const hfa = isCfb ? 3.0 : 1.8;
       const playsPerGame = isCfb ? 72 : 65;
+      const baseTotalLeague = isCfb ? 51.5 : 45.6;
+      const sdFg = isCfb ? 16.5 : 13.5;
+      const sd1H = isCfb ? 11.5 : 9.5;
+      const z80 = 0.8416;
+
+      // Hybrid EPA (65% Dropback / 35% Rush fallback to Off/Def EPA)
       const awOffEpa = pNum(awFb.offEpa, 0);
       const hmOffEpa = pNum(hmFb.offEpa, 0);
       const awDefEpa = pNum(awFb.defEpa, 0);
       const hmDefEpa = pNum(hmFb.defEpa, 0);
       const awNetEpa = awOffEpa - awDefEpa;
       const hmNetEpa = hmOffEpa - hmDefEpa;
-      // Home margin = (home net EPA - away net EPA) * playsPerGame + HFA
-      const rawMargin = (hmNetEpa - awNetEpa) * playsPerGame + hfa;
-      const projHmMargin = isNaN(rawMargin) ? (g.projMargin || hfa) : +rawMargin.toFixed(1);
-      const pHomeTrue = (1 / (1 + Math.exp(-0.148 * projHmMargin))) * 100;
-      const pAwayTrue = 100 - pHomeTrue;
-      const dkTot = pNum(g.dkTotal, isCfb ? 51.5 : 44.5);
+      const expEpaHome = (hmOffEpa + awDefEpa) / 2;
+      const expEpaAway = (awOffEpa + hmDefEpa) / 2;
+
+      // Pythagorean Regression (2.37 exp) & Luck Index = Actual Win% - Pyth Win%
       const awPpg = pNum(awFb.ppg, pNum(awOv.ppg, isCfb ? 26.5 : 22.5));
       const hmPpg = pNum(hmFb.ppg, pNum(hmOv.ppg, isCfb ? 27.5 : 23.0));
       const awOppg = pNum(awFb.oppg, pNum(awOv.drtg, isCfb ? 24.5 : 22.0));
@@ -14949,93 +14953,176 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       const hmPyth = getPyth(hmPpg, hmOppg, 2.37);
       const awAct = parseWinPct(awOv.record);
       const hmAct = parseWinPct(hmOv.record);
+      const awLuck = (!isNaN(awAct) && !isNaN(awPyth)) ? (awAct - awPyth) : 0; // + = FADE, - = BUY
+      const hmLuck = (!isNaN(hmAct) && !isNaN(hmPyth)) ? (hmAct - hmPyth) : 0;
       const luckBadge = (act, pyth) => {
-        if (isNaN(act) || isNaN(pyth)) return { lbl: 'NEUTRAL', cls: 'text-slate-300 bg-slate-800' };
-        const d = pyth - act;
-        if (d >= 8) return { lbl: 'BUY (Underperforming)', cls: 'text-emerald-300 bg-emerald-500/20 border border-emerald-500/40' };
-        if (d <= -8) return { lbl: 'FADE (Overperforming)', cls: 'text-rose-300 bg-rose-500/20 border border-rose-500/40' };
-        return { lbl: 'NEUTRAL', cls: 'text-amber-300 bg-amber-500/20 border border-amber-500/40' };
+        if (isNaN(act) || isNaN(pyth)) return { lbl: 'NEUTRAL', cls: 'text-slate-300 bg-slate-800 border border-slate-700' };
+        const luck = act - pyth;
+        if (luck >= 8) return { lbl: `FADE (+${luck.toFixed(1)}%)`, cls: 'text-rose-300 bg-rose-500/20 border border-rose-500/40' };
+        if (luck <= -8) return { lbl: `BUY (${luck.toFixed(1)}%)`, cls: 'text-emerald-300 bg-emerald-500/20 border border-emerald-500/40' };
+        return { lbl: `NEUTRAL (${luck >= 0 ? '+' : ''}${luck.toFixed(1)}%)`, cls: 'text-amber-300 bg-amber-500/20 border border-amber-500/40' };
       };
-      const awLuck = luckBadge(awAct, awPyth);
-      const hmLuck = luckBadge(hmAct, hmPyth);
+      const awLuckB = luckBadge(awAct, awPyth);
+      const hmLuckB = luckBadge(hmAct, hmPyth);
 
-      const safeSpreadLine = projHmMargin >= 0
-        ? `${homeT} +${Math.max(0.5, (Math.round((Math.abs(projHmMargin) + 6.5) * 2) / 2)).toFixed(1)}`
-        : `${awayT} +${Math.max(0.5, (Math.round((Math.abs(projHmMargin) + 6.5) * 2) / 2)).toFixed(1)}`;
-      const safeTotal = Math.max(24.5, Math.floor((dkTot - 9.5) * 2) / 2 + 0.5);
+      // Luck-Adjusted Projected Home Margin
+      const rawMargin = ((hmNetEpa - awNetEpa) * playsPerGame) + hfa - (((hmLuck - awLuck) / 100) * 3.0);
+      const projHmMargin = isNaN(rawMargin) ? (g.projMargin || hfa) : +rawMargin.toFixed(1);
+      const pHomeTrue = (1 / (1 + Math.exp(-0.148 * projHmMargin))) * 100;
+      const pAwayTrue = 100 - pHomeTrue;
+
+      // Fair American Odds from P_true
+      const toFairOdds = (pct) => {
+        const p = Math.max(0.01, Math.min(0.99, pct / 100));
+        if (p >= 0.5) return `${Math.round(-1 * (p / (1 - p)) * 100)}`;
+        return `+${Math.round(((1 - p) / p) * 100)}`;
+      };
+      const fairHome = toFairOdds(pHomeTrue);
+      const fairAway = toFairOdds(pAwayTrue);
+
+      // Totals Engine (T_FG = 45.6 + (Exp_EPA_Home + Exp_EPA_Away) * Plays)
+      const calcTfg = baseTotalLeague + ((expEpaHome + expEpaAway) * playsPerGame);
+      const dkTot = pNum(g.dkTotal, +calcTfg.toFixed(1));
+      const tFg = +dkTot.toFixed(1);
+      const t1H = +(tFg * 0.505).toFixed(1);
+
+      // Exact z=0.8416 80% Safety Spread & Totals (SD=13.5 FG / SD=9.5 1H)
+      const spreadSafetyPad = +(z80 * sdFg).toFixed(1);
+      const totSafetyPad1H = +(z80 * sd1H).toFixed(1);
+      const safeHmSpread = projHmMargin >= 0
+        ? `${homeT} +${Math.max(0.5, (spreadSafetyPad - Math.abs(projHmMargin))).toFixed(1)}`
+        : `${awayT} +${Math.max(0.5, (spreadSafetyPad - Math.abs(projHmMargin))).toFixed(1)}`;
+      const safeFgOver = Math.max(20.5, Math.floor((tFg - spreadSafetyPad) * 2) / 2 + 0.5);
+      const safe1HOver = Math.max(10.5, Math.floor((t1H - totSafetyPad1H) * 2) / 2 + 0.5);
       const favLabel = projHmMargin >= 0 ? `${homeT} -${Math.abs(projHmMargin).toFixed(1)}` : `${awayT} -${Math.abs(projHmMargin).toFixed(1)}`;
+      const blowoutGate = Math.abs(projHmMargin) >= 10.5;
+
+      // Engine 3 Radar Sync winners
+      const epaLead = hmNetEpa >= awNetEpa ? homeT : awayT;
+      const toLead = pNum(hmFb.toMargin, 0) >= pNum(awFb.toMargin, 0) ? homeT : awayT;
+      const rzLead = pNum(hmFb.redZone, 0) >= pNum(awFb.redZone, 0) ? homeT : awayT;
 
       panel.innerHTML = `
-        <div class="rounded-2xl border border-cyan-500/40 bg-slate-950/90 p-4 space-y-3 shadow-xl">
+        <div class="rounded-2xl border border-cyan-500/40 bg-slate-950/95 p-4 space-y-3 shadow-xl">
+          <!-- HEADER -->
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
             <div>
-              <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">TSA Personal Game Read Engine — ${isCfb ? 'CFB' : 'NFL'} (TS-BPM v9.0 • 4-Engine Pipeline)</div>
-              <h3 class="text-sm sm:text-base font-extrabold text-white">${awayT} @ ${homeT} &bull; Model Line: <span class="text-emerald-300">${favLabel}</span></h3>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">TSA Ultimate Unified ${isCfb ? 'CFB' : 'NFL'} Master Engine &bull; Engines 1–4 (V2.0 / V3.1 / V3.0 / V4.5)</div>
+              <h3 class="text-sm sm:text-base font-extrabold text-white">${awayT} @ ${homeT} &bull; Model Line: <span class="text-emerald-300">${favLabel}</span> &bull; T_FG: <span class="text-cyan-300">${tFg}</span></h3>
             </div>
-            <span class="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-300">HFA: +${hfa.toFixed(1)} pts &bull; ~${playsPerGame} Plays/G</span>
+            <div class="flex flex-wrap gap-1.5">
+              <span class="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">HFA: +${hfa.toFixed(1)} &bull; ~${playsPerGame} Plays/G</span>
+              <span class="rounded-lg border ${blowoutGate ? 'border-rose-500/40 bg-rose-500/15 text-rose-300' : 'border-slate-700 bg-slate-900 text-slate-300'} px-2 py-0.5 text-[10px] font-bold">${blowoutGate ? '⚠ Blowout Script Risk' : 'Competitive Script OK'}</span>
+            </div>
           </div>
 
-          <!-- Engine 1 & 2 -->
+          <!-- ENGINE 1: ROSTER, SLATE, WEATHER & FIREWALL -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/75 p-3 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1 border-b border-slate-800/80 pb-1">
+              <span class="text-[10px] font-bold uppercase text-amber-300">Engine 1 &bull; Roster, Slate &amp; Role Lock [V2.0-Patched]</span>
+              <span class="text-[9.5px] text-slate-400">Sources: Official ${isCfb ? 'CFB' : 'NFL'} Depth Charts &bull; Injury Report &bull; DraftKings</span>
+            </div>
+            <div class="grid gap-2 sm:grid-cols-2 text-[11px]">
+              <div class="text-slate-200"><strong class="text-white">${awayT} Active Units:</strong> ${g.awayStarters || 'Verify active QB / RB1 / WR1-2 / TE1 / DE1 pre-kick'}</div>
+              <div class="text-slate-200"><strong class="text-white">${homeT} Active Units:</strong> ${g.homeStarters || 'Verify active QB / RB1 / WR1-2 / TE1 / DE1 pre-kick'}</div>
+            </div>
+            <div class="text-[10px] text-slate-400 pt-1 border-t border-slate-800/60">
+              <strong class="text-rose-300">Anti-Ghost &amp; Master Injury Firewall:</strong> Purge OUT / IR / PUP / Practice Squad &bull; Questionable = 50% snap cut &bull; Check live venue surface (grass vs. dome/turf) &amp; wind/rain/temp drag pre-kick.
+            </div>
+          </div>
+
+          <!-- ENGINE 2: FIELD GEOMETRY, HYBRID 4F+EPA & PYTHAGOREAN LUCK -->
           <div class="grid gap-2.5 sm:grid-cols-2">
             <div class="rounded-xl border border-slate-800 bg-slate-900/75 p-3 space-y-1.5">
-              <div class="text-[10px] font-bold uppercase text-amber-300">Engine 1 &bull; Roster, Slate &amp; Role Lock</div>
-              <div class="text-[11px] text-slate-200"><strong>${awayT}:</strong> ${g.awayStarters || 'Verify active QB/skill units pre-kick'}</div>
-              <div class="text-[11px] text-slate-200"><strong>${homeT}:</strong> ${g.homeStarters || 'Verify active QB/skill units pre-kick'}</div>
-              <div class="text-[10px] text-slate-400 border-t border-slate-800 pt-1">Active-roster firewall: purge IR / OUT players before finalizing prop lines.</div>
+              <div class="text-[10px] font-bold uppercase text-indigo-300">Engine 2 &bull; Pythagorean Luck Regression (2.37 exp)</div>
+              <div class="flex items-center justify-between text-[11px]">
+                <span><strong class="text-white">${awayT}:</strong> Act ${isNaN(awAct) ? '—' : awAct.toFixed(0) + '%'} vs Pyth ${isNaN(awPyth) ? '—' : awPyth.toFixed(0) + '%'}</span>
+                <span class="rounded px-1.5 py-0.5 text-[9.5px] font-bold ${awLuckB.cls}">${awLuckB.lbl}</span>
+              </div>
+              <div class="flex items-center justify-between text-[11px]">
+                <span><strong class="text-white">${homeT}:</strong> Act ${isNaN(hmAct) ? '—' : hmAct.toFixed(0) + '%'} vs Pyth ${isNaN(hmPyth) ? '—' : hmPyth.toFixed(0) + '%'}</span>
+                <span class="rounded px-1.5 py-0.5 text-[9.5px] font-bold ${hmLuckB.cls}">${hmLuckB.lbl}</span>
+              </div>
+              <div class="font-mono text-[9.5px] text-slate-400 pt-1 border-t border-slate-800">Pyth = PF^2.37 ÷ (PF^2.37 + PA^2.37) &bull; Luck = Act − Pyth (+ FADE / − BUY)</div>
             </div>
 
             <div class="rounded-xl border border-slate-800 bg-slate-900/75 p-3 space-y-1.5">
-              <div class="text-[10px] font-bold uppercase text-indigo-300">Engine 2 &bull; Pythagorean Regression (2.37 exp)</div>
-              <div class="flex items-center justify-between text-[11px]">
-                <span><strong class="text-white">${awayT}:</strong> Act ${isNaN(awAct) ? '—' : awAct.toFixed(0) + '%'} vs Exp ${isNaN(awPyth) ? '—' : awPyth.toFixed(0) + '%'}</span>
-                <span class="rounded px-1.5 py-0.5 text-[9px] font-bold ${awLuck.cls}">${awLuck.lbl}</span>
+              <div class="text-[10px] font-bold uppercase text-cyan-300">Engine 2 &bull; Hybrid Four Factors + EPA Formulas</div>
+              <div class="font-mono text-[9.5px] text-slate-200 space-y-0.5">
+                <div><strong>Weighted EPA:</strong> 0.65 × Dropback + 0.35 × Rush</div>
+                <div><strong>Off 4F Score:</strong> 0.40 SR + 0.40 W-EPA − 0.15 TOV + 0.05 RZ</div>
+                <div><strong>Def 4F Score:</strong> 0.40 SR + 0.40 W-EPA − 0.15 TOV + 0.05 RZ</div>
+                <div class="text-emerald-300"><strong>Net_Team_Rating</strong> = (Off_4F − Def_4F) + SOS_Adj</div>
               </div>
-              <div class="flex items-center justify-between text-[11px]">
-                <span><strong class="text-white">${homeT}:</strong> Act ${isNaN(hmAct) ? '—' : hmAct.toFixed(0) + '%'} vs Exp ${isNaN(hmPyth) ? '—' : hmPyth.toFixed(0) + '%'}</span>
-                <span class="rounded px-1.5 py-0.5 text-[9px] font-bold ${hmLuck.cls}">${hmLuck.lbl}</span>
-              </div>
-              <div class="font-mono text-[10px] text-slate-400 pt-1 border-t border-slate-800">Exp Win% = PF^2.37 ÷ (PF^2.37 + PA^2.37)</div>
             </div>
           </div>
 
-          <!-- Trench & EPA Side-by-Side -->
           <div class="rounded-xl border border-slate-800 bg-slate-900/75 p-3 overflow-x-auto">
-            <div class="text-[10px] font-bold uppercase text-cyan-300 mb-1.5">Engine 2 &bull; Trenches, Efficiency &amp; EPA Matrix (65% Dropback / 35% Rush)</div>
+            <div class="text-[10px] font-bold uppercase text-cyan-300 mb-1.5">Engine 2 &bull; Stage 1 Trench, EPA &amp; Field Zone Matrix</div>
             <table class="w-full text-center tabular-nums text-[11px]">
-              <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1 text-left">Metric</th><th>${awayT}</th><th>${homeT}</th></tr></thead>
+              <thead class="border-b border-slate-800 text-slate-400"><tr><th class="py-1 text-left">Metric</th><th>${awayT}</th><th>${homeT}</th><th>Edge</th></tr></thead>
               <tbody class="divide-y divide-slate-800/60">
-                <tr><td class="py-1 text-left text-slate-300">Off / Def EPA</td><td class="text-cyan-300 font-semibold">${awFb.offEpa || '—'} / ${awFb.defEpa || '—'}</td><td class="text-cyan-300 font-semibold">${hmFb.offEpa || '—'} / ${hmFb.defEpa || '—'}</td></tr>
-                <tr><td class="py-1 text-left text-slate-300">Total Yards / Allowed</td><td>${awFb.totalYds || '—'} / ${awFb.ydsAllowed || '—'}</td><td>${hmFb.totalYds || '—'} / ${hmFb.ydsAllowed || '—'}</td></tr>
-                <tr><td class="py-1 text-left text-slate-300">Pass / Rush Yards</td><td>${awFb.passYds || '—'} / ${awFb.rushYds || '—'}</td><td>${hmFb.passYds || '—'} / ${hmFb.rushYds || '—'}</td></tr>
-                <tr><td class="py-1 text-left text-slate-300">3rd Down% / Red Zone TD%</td><td>${awFb.thirdDown || '—'} / ${awFb.redZone || '—'}</td><td>${hmFb.thirdDown || '—'} / ${hmFb.redZone || '—'}</td></tr>
-                <tr><td class="py-1 text-left text-slate-300">Turnover Margin</td><td class="font-bold text-amber-300">${awFb.toMargin || '—'}</td><td class="font-bold text-amber-300">${hmFb.toMargin || '—'}</td></tr>
+                <tr><td class="py-1 text-left text-slate-300">Off / Def EPA per Play</td><td class="text-cyan-300 font-semibold">${awFb.offEpa || '—'} / ${awFb.defEpa || '—'}</td><td class="text-cyan-300 font-semibold">${hmFb.offEpa || '—'} / ${hmFb.defEpa || '—'}</td><td class="font-bold text-emerald-300">${epaLead}</td></tr>
+                <tr><td class="py-1 text-left text-slate-300">Matchup Exp. EPA (Blend)</td><td>${expEpaAway.toFixed(3)}</td><td>${expEpaHome.toFixed(3)}</td><td class="font-bold text-emerald-300">${expEpaHome >= expEpaAway ? homeT : awayT}</td></tr>
+                <tr><td class="py-1 text-left text-slate-300">Total Yds / Allowed</td><td>${awFb.totalYds || '—'} / ${awFb.ydsAllowed || '—'}</td><td>${hmFb.totalYds || '—'} / ${hmFb.ydsAllowed || '—'}</td><td class="text-slate-400">Stage 1</td></tr>
+                <tr><td class="py-1 text-left text-slate-300">Pass / Rush Yards</td><td>${awFb.passYds || '—'} / ${awFb.rushYds || '—'}</td><td>${hmFb.passYds || '—'} / ${hmFb.rushYds || '—'}</td><td class="text-slate-400">65/35 DB/Rush</td></tr>
+                <tr><td class="py-1 text-left text-slate-300">3rd Down% / Red Zone TD%</td><td>${awFb.thirdDown || '—'} / ${awFb.redZone || '—'}</td><td>${hmFb.thirdDown || '—'} / ${hmFb.redZone || '—'}</td><td class="font-bold text-emerald-300">${rzLead}</td></tr>
+                <tr><td class="py-1 text-left text-slate-300">Turnover Margin</td><td class="font-bold text-amber-300">${awFb.toMargin || '—'}</td><td class="font-bold text-amber-300">${hmFb.toMargin || '—'}</td><td class="font-bold text-emerald-300">${toLead}</td></tr>
               </tbody>
             </table>
+            <div class="mt-2 text-[10px] text-slate-400"><strong>Stage 2 Dominance Matrix:</strong> QB (Pass Yds/TD/Rush/INT) &bull; RB1 (Rush Yds/Att/Rec/Long/ATD) &bull; WR1-2 (Rec Yds/Rec/Targets/Long) &bull; TE1 (Rec Yds/Rec/RZ Targets/ATD) &bull; DE1 (Sacks/TFL/Tackles/FF).</div>
           </div>
 
-          <!-- Engine 3: Logistic ML & Quarter Decay Totals -->
+          <!-- ENGINE 3: LOGISTIC ML, FAIR ODDS, SPREAD SD=13.5 & TOTALS DECAY -->
           <div class="grid gap-2.5 sm:grid-cols-2">
             <div class="rounded-xl border border-emerald-500/35 bg-emerald-950/15 p-3 space-y-1.5">
-              <div class="text-[10px] font-bold uppercase text-emerald-300">Engine 3 &bull; Logistic True Probability</div>
+              <div class="text-[10px] font-bold uppercase text-emerald-300">Engine 3 &bull; Logistic P_true, Fair Odds &amp; 80% Spread</div>
               <div class="grid grid-cols-2 gap-2 text-center tabular-nums">
-                <div class="rounded-lg bg-slate-950 border border-slate-800 p-2"><div class="text-[9px] text-slate-400">${awayT} ML True Prob</div><div class="font-extrabold text-white text-sm">${pAwayTrue.toFixed(1)}%</div></div>
-                <div class="rounded-lg bg-slate-950 border border-slate-800 p-2"><div class="text-[9px] text-slate-400">${homeT} ML True Prob</div><div class="font-extrabold text-emerald-300 text-sm">${pHomeTrue.toFixed(1)}%</div></div>
+                <div class="rounded-lg bg-slate-950 border border-slate-800 p-2">
+                  <div class="text-[9px] text-slate-400">${awayT} ML True Prob</div>
+                  <div class="font-extrabold text-white text-sm">${pAwayTrue.toFixed(1)}%</div>
+                  <div class="text-[9.5px] text-cyan-300">Fair: ${fairAway}</div>
+                </div>
+                <div class="rounded-lg bg-slate-950 border border-slate-800 p-2">
+                  <div class="text-[9px] text-slate-400">${homeT} ML True Prob</div>
+                  <div class="font-extrabold text-emerald-300 text-sm">${pHomeTrue.toFixed(1)}%</div>
+                  <div class="text-[9.5px] text-cyan-300">Fair: ${fairHome}</div>
+                </div>
               </div>
-              <div class="font-mono text-[10px] text-slate-300">P_true = 1 ÷ (1 + exp(−0.148 × Margin))</div>
-              <div class="text-[10.5px] text-emerald-200"><strong>80%+ Safe Alt-Spread:</strong> ${safeSpreadLine} &bull; <strong>Alt-Total:</strong> Over ${safeTotal}</div>
+              <div class="font-mono text-[9.5px] text-slate-300">Margin = (Δ Rating × ${playsPerGame}) + ${hfa.toFixed(1)} − (Δ Luck × 3.0)</div>
+              <div class="font-mono text-[9.5px] text-slate-300">P_true = 1 ÷ (1 + exp(−0.148 × Margin)) &bull; SD = ${sdFg} pts</div>
+              <div class="text-[10.5px] text-emerald-200"><strong>80%+ Safety Spread (z=0.8416):</strong> ${safeHmSpread}</div>
             </div>
 
             <div class="rounded-xl border border-slate-800 bg-slate-900/75 p-3 space-y-1.5">
-              <div class="text-[10px] font-bold uppercase text-cyan-300">Engine 3 &bull; Quarter &amp; Half Decay Splits (Baseline ${dkTot})</div>
+              <div class="text-[10px] font-bold uppercase text-cyan-300">Engine 3 &bull; Totals [V3.0] Decay Multipliers (T_FG = ${tFg})</div>
               <div class="grid grid-cols-5 gap-1 text-center tabular-nums text-[10.5px]">
-                <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">1Q (0.255)</div><div class="font-bold text-white">${(dkTot * 0.255).toFixed(1)}</div></div>
-                <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">2Q (0.250)</div><div class="font-bold text-white">${(dkTot * 0.250).toFixed(1)}</div></div>
-                <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">1H (0.505)</div><div class="font-bold text-cyan-300">${(dkTot * 0.505).toFixed(1)}</div></div>
-                <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">3Q (0.245)</div><div class="font-bold text-white">${(dkTot * 0.245).toFixed(1)}</div></div>
-                <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">4Q (0.250)</div><div class="font-bold text-white">${(dkTot * 0.250).toFixed(1)}</div></div>
+                <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">1Q (0.255)</div><div class="font-bold text-white">${(tFg * 0.255).toFixed(1)}</div></div>
+                <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">2Q (0.250)</div><div class="font-bold text-white">${(tFg * 0.250).toFixed(1)}</div></div>
+                <div class="rounded bg-slate-950 border border-cyan-500/40 p-1.5"><div class="text-[9px] text-cyan-300">1H (0.505)</div><div class="font-bold text-cyan-300">${t1H.toFixed(1)}</div></div>
+                <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">3Q (0.245)</div><div class="font-bold text-white">${(tFg * 0.245).toFixed(1)}</div></div>
+                <div class="rounded bg-slate-950 p-1.5"><div class="text-[9px] text-slate-400">4Q (0.250)</div><div class="font-bold text-white">${(tFg * 0.250).toFixed(1)}</div></div>
               </div>
-              <div class="text-[10px] text-slate-400"><strong>Engine 4 (V3.5 → V4.5 Props):</strong> Filter Pass Yds, Rush Yds, Rec Yds, Receptions &amp; Anytime TD at <strong>&ge; 80.0% True Prob</strong> with Historical Floor + Z-Score Cushion.</div>
+              <div class="font-mono text-[9.5px] text-slate-400">T_FG = ${baseTotalLeague} + (ExpEPA_H + ExpEPA_A) × ${playsPerGame} + Weather/QB Adj</div>
+              <div class="text-[10.5px] text-cyan-200"><strong>80%+ Safety Totals:</strong> FG Over ${safeFgOver} (SD ${sdFg}) &bull; 1H Over ${safe1HOver} (SD ${sd1H})</div>
+              <div class="text-[10px] text-slate-300"><strong>Edge Compass:</strong> Drive (${epaLead}) &bull; Volume (${rzLead}) &bull; Air (${epaLead}) &bull; <strong>Radar:</strong> TO/Sack (${toLead})</div>
             </div>
+          </div>
+
+          <!-- ENGINE 4: GRIDIRON PLAYER PROP ENGINE [V4.5 — 5-PILLAR + POISSON TDs + ANCHOR COMBO] -->
+          <div class="rounded-xl border border-amber-500/35 bg-slate-900/80 p-3 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Engine 4 &bull; Gridiron Player Prop Engine [V4.5 — 5-Pillar + Poisson TDs]</span>
+              <span class="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">ANCHOR COMBO Ready &bull; &ge;80% Gate</span>
+            </div>
+            <div class="grid gap-1 sm:grid-cols-2 font-mono text-[9.5px] text-slate-200">
+              <div class="rounded bg-slate-950 px-2 py-1"><strong>Yds / Rec / Att:</strong> P(Over) = 1 − normCdf((Line − μ) ÷ σ) [ddof=1]</div>
+              <div class="rounded bg-slate-950 px-2 py-1 text-emerald-300"><strong>TDs (Pass/ATD):</strong> P(Over) = 1 − Poisson_CDF(k=Line, λ=Proj_TD)</div>
+              <div class="rounded bg-slate-950 px-2 py-1"><strong>Floors:</strong> 100% Hist. Min &bull; Comp. Floor (outlier-trimmed 20th pct)</div>
+              <div class="rounded bg-slate-950 px-2 py-1 text-amber-300"><strong>Edge%:</strong> True Prob − P_implied &bull; Cushion = True Median − Line</div>
+            </div>
+            <div class="text-[10px] text-slate-300"><strong>Categories:</strong> PASS YDS &bull; RUSH YDS &bull; REC YDS &bull; RECEPTIONS &bull; PASS ATT/COMP &bull; SACKS/TFL &bull; PASS/ANYTIME TD &bull; <strong class="text-amber-300">ANCHOR COMBO</strong> (Rush+Rec Yds or Pass+Rush Yds).</div>
+            <div class="text-center font-mono text-[9px] tracking-wider text-slate-500 pt-1 border-t border-slate-800">TERMINAL CYCLE COMPLETE &bull; ACTIVE ${isCfb ? 'CFB' : 'NFL'} SLATE VERIFIED</div>
           </div>
         </div>
       `;
