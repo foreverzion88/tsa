@@ -1578,7 +1578,7 @@
       const dateParam = isWeeklySport ? `${ymdCompact}-${weekEndCompact}` : ymdCompact;
       const schedTitleEl = document.getElementById('scheduleTitle');
       if (schedTitleEl) {
-        schedTitleEl.textContent = `${state.scheduleSport.toUpperCase()} ${isWeeklySport ? 'Weekly ' : ''}Schedule & Scores`;
+        schedTitleEl.textContent = `${state.scheduleSport.toUpperCase()} (${formatDisplayDate(ymd)}) Schedule & Scores`;
       }
       let liveGames = null;
       try {
@@ -2474,7 +2474,7 @@
     }
 
     function syncScheduleNavLabels() {
-      const isFbWk = ['nfl', 'cfb'].includes(state.scheduleSport);
+      const isFbWk = false;
       const isSoc = state.scheduleSport === 'soccer';
       const wk = getScheduleWeekNumber(state.selectedDate);
       const curWk = getScheduleWeekNumber(formatDateYmd(new Date()));
@@ -2499,14 +2499,14 @@
     }
 
     function renderScheduleSlab() {
-      const isWk = ['nfl', 'cfb'].includes(state.scheduleSport);
+      const isWk = false;
       const wk = getScheduleWeekNumber(state.selectedDate);
       syncScheduleNavLabels();
       const socLgObj = typeof SOCCER_LEAGUES_META !== 'undefined' ? SOCCER_LEAGUES_META.find(l => l.id === (state.soccerLeague || 'all')) : null;
       const socRound = getSoccerRoundInfo(state.selectedDate, state.soccerLeague || 'all');
       const sportTitle = state.scheduleSport === 'all' ? 'All Sports (Chronological)'
-        : state.scheduleSport === 'nfl' ? `NFL Week ${wk}`
-        : state.scheduleSport === 'cfb' ? `CFB Week ${wk}`
+        : state.scheduleSport === 'nfl' ? `NFL (${formatDisplayDate(state.selectedDate)})`
+        : state.scheduleSport === 'cfb' ? `CFB (${formatDisplayDate(state.selectedDate)})`
         : state.scheduleSport === 'soccer' ? `${socLgObj && socLgObj.id !== 'all' ? socLgObj.label : 'Soccer'} (${formatDisplayDate(state.selectedDate)})`
         : state.scheduleSport.toUpperCase();
       document.getElementById('scheduleTitle').textContent = `${sportTitle} Schedule & Scores`;
@@ -2603,7 +2603,7 @@
           ? `<span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">FINAL ${g.awayScore ?? 0}-${g.homeScore ?? 0}</span>`
           : isLive
             ? `<span class="rounded bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-bold text-rose-300">LIVE ${g.awayScore ?? 0}-${g.homeScore ?? 0}</span>`
-            : `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">${(g.gameDate ? formatDisplayDate(g.gameDate) : formatDisplayDate(state.selectedDate))} &bull; ${isWk ? `Wk ${wk} &bull; ` : ''}${g.time || 'TBD'}</span>`;
+            : `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">${(g.gameDate ? formatDisplayDate(g.gameDate) : formatDisplayDate(state.selectedDate))} &bull; ${g.time || 'TBD'}</span>`;
 
         const awDispS = getDisplayTeamName(awayT, cardSport);
         const hmDispS = getDisplayTeamName(homeT, cardSport);
