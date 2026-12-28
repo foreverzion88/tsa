@@ -2589,6 +2589,8 @@
         const awL5 = getL5S(awOv);
         const hmL5 = getL5S(hmOv);
 
+        const cardSport = g._sport || state.scheduleSport;
+        const isSocSched = cardSport === 'soccer';
         const isFinal = g.status === 'FINAL';
         const isLive = g.status === 'LIVE';
         const statusPill = isFinal
@@ -2597,7 +2599,6 @@
             ? `<span class="rounded bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-bold text-rose-300">LIVE ${g.awayScore ?? 0}-${g.homeScore ?? 0}</span>`
             : `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">${isSocSched ? `MW ${getSoccerRoundInfo(state.selectedDate, state.soccerLeague || 'all').num} • ` : (isWk ? `Wk ${wk} • ` : '')}${g.time || 'TBD'}</span>`;
 
-        const cardSport = g._sport || state.scheduleSport;
         const awDispS = getDisplayTeamName(awayT, cardSport);
         const hmDispS = getDisplayTeamName(homeT, cardSport);
         const dkSideStr = matchedSlate?.dkSide || g.dkOdds || `${homeT} ML`;
@@ -2626,7 +2627,6 @@
         const ouNum = ouNumMatch ? parseFloat(ouNumMatch[1]) : null;
         const safeCushion = state.scheduleSport === 'soccer' ? 1.0 : (isWk ? 6.5 : 11.5);
         const safeTotStr = matchedSlate?.altTotal || (ouNum ? `Over ${Math.max(0.5, +(ouNum - safeCushion).toFixed(1))}` : dkTotStr);
-        const isSocSched = cardSport === 'soccer';
 
         const cleanP = (s, fb) => {
           const txt = String(s || '').replace(/\s*\([^)]+\)/, '').trim();
