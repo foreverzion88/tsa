@@ -1521,8 +1521,8 @@
               const away = (sp === 'nba' && String(rawAway).toUpperCase() === 'NO') ? 'NOP' : rawAway;
               const home = (sp === 'nba' && String(rawHome).toUpperCase() === 'NO') ? 'NOP' : rawHome;
               if (sp === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
-                if (awayC?.team?.shortDisplayName || awayC?.team?.displayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
-                if (homeC?.team?.shortDisplayName || homeC?.team?.displayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
+                if (awayC?.team?.displayName || awayC?.team?.shortDisplayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
+                if (homeC?.team?.displayName || homeC?.team?.shortDisplayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
               }
               const stType = ev.status?.type || {};
               const stateStr = stType.state === 'post' ? 'FINAL' : stType.state === 'in' ? 'LIVE' : 'UPCOMING';
@@ -1583,8 +1583,8 @@
               const away = (state.scheduleSport === 'nba' && String(rawAway).toUpperCase() === 'NO') ? 'NOP' : rawAway;
               const home = (state.scheduleSport === 'nba' && String(rawHome).toUpperCase() === 'NO') ? 'NOP' : rawHome;
               if (state.scheduleSport === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
-                if (awayC?.team?.shortDisplayName || awayC?.team?.displayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
-                if (homeC?.team?.shortDisplayName || homeC?.team?.displayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
+                if (awayC?.team?.displayName || awayC?.team?.shortDisplayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
+                if (homeC?.team?.displayName || homeC?.team?.shortDisplayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
               }
               const stType = ev.status && ev.status.type ? ev.status.type : {};
               const stateStr = stType.state === 'post' ? 'FINAL' : stType.state === 'in' ? 'LIVE' : 'UPCOMING';
@@ -2050,8 +2050,8 @@
         const away = (sport === 'nba' && String(rawAway).toUpperCase() === 'NO') ? 'NOP' : rawAway;
         const home = (sport === 'nba' && String(rawHome).toUpperCase() === 'NO') ? 'NOP' : rawHome;
         if (sport === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
-          if (awayC?.team?.shortDisplayName || awayC?.team?.displayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
-          if (homeC?.team?.shortDisplayName || homeC?.team?.displayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
+          if (awayC?.team?.displayName || awayC?.team?.shortDisplayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
+          if (homeC?.team?.displayName || homeC?.team?.shortDisplayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
         }
         const stType = ev.status?.type || {};
         const gSt = stType.state === 'post' ? 'FINAL' : stType.state === 'in' ? 'LIVE' : 'UPCOMING';
