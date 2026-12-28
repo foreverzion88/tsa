@@ -1513,8 +1513,10 @@
               const comp = ev.competitions?.[0];
               const awayC = comp?.competitors?.find(c => c.homeAway === 'away');
               const homeC = comp?.competitors?.find(c => c.homeAway === 'home');
-              const away = awayC ? awayC.team.abbreviation : 'AWY';
-              const home = homeC ? homeC.team.abbreviation : 'HME';
+              const rawAway = awayC ? awayC.team.abbreviation : 'AWY';
+              const rawHome = homeC ? homeC.team.abbreviation : 'HME';
+              const away = (sp === 'nba' && String(rawAway).toUpperCase() === 'NO') ? 'NOP' : rawAway;
+              const home = (sp === 'nba' && String(rawHome).toUpperCase() === 'NO') ? 'NOP' : rawHome;
               if (sp === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
                 if (awayC?.team?.shortDisplayName || awayC?.team?.displayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
                 if (homeC?.team?.shortDisplayName || homeC?.team?.displayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
@@ -1573,8 +1575,10 @@
               const comp = ev.competitions && ev.competitions[0];
               const awayC = comp && comp.competitors ? comp.competitors.find(c => c.homeAway === 'away') : null;
               const homeC = comp && comp.competitors ? comp.competitors.find(c => c.homeAway === 'home') : null;
-              const away = awayC ? awayC.team.abbreviation : 'AWY';
-              const home = homeC ? homeC.team.abbreviation : 'HME';
+              const rawAway = awayC ? awayC.team.abbreviation : 'AWY';
+              const rawHome = homeC ? homeC.team.abbreviation : 'HME';
+              const away = (state.scheduleSport === 'nba' && String(rawAway).toUpperCase() === 'NO') ? 'NOP' : rawAway;
+              const home = (state.scheduleSport === 'nba' && String(rawHome).toUpperCase() === 'NO') ? 'NOP' : rawHome;
               if (state.scheduleSport === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
                 if (awayC?.team?.shortDisplayName || awayC?.team?.displayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
                 if (homeC?.team?.shortDisplayName || homeC?.team?.displayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
@@ -1711,9 +1715,9 @@
               const dt = new Date(ev.date);
               return {
                 id: ev.id,
-                matchup: `${awayC?.team?.abbreviation || 'AWY'} @ ${homeC?.team?.abbreviation || 'HME'}`,
-                away: awayC?.team?.abbreviation || 'AWY',
-                home: homeC?.team?.abbreviation || 'HME',
+                matchup: `${(String(awayC?.team?.abbreviation || '').toUpperCase() === 'NO' ? 'NOP' : (awayC?.team?.abbreviation || 'AWY'))} @ ${(String(homeC?.team?.abbreviation || '').toUpperCase() === 'NO' ? 'NOP' : (homeC?.team?.abbreviation || 'HME'))}`,
+                away: String(awayC?.team?.abbreviation || '').toUpperCase() === 'NO' ? 'NOP' : (awayC?.team?.abbreviation || 'AWY'),
+                home: String(homeC?.team?.abbreviation || '').toUpperCase() === 'NO' ? 'NOP' : (homeC?.team?.abbreviation || 'HME'),
                 status: 'UPCOMING',
                 gameDate: tomYmd,
                 time: isNaN(dt.getTime()) ? 'TBD' : dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
@@ -2038,8 +2042,10 @@
         const comp = ev.competitions?.[0];
         const awayC = comp?.competitors?.find(c => c.homeAway === 'away');
         const homeC = comp?.competitors?.find(c => c.homeAway === 'home');
-        const away = awayC?.team?.abbreviation || 'AWY';
-        const home = homeC?.team?.abbreviation || 'HME';
+        const rawAway = awayC?.team?.abbreviation || 'AWY';
+        const rawHome = homeC?.team?.abbreviation || 'HME';
+        const away = (sport === 'nba' && String(rawAway).toUpperCase() === 'NO') ? 'NOP' : rawAway;
+        const home = (sport === 'nba' && String(rawHome).toUpperCase() === 'NO') ? 'NOP' : rawHome;
         if (sport === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
           if (awayC?.team?.shortDisplayName || awayC?.team?.displayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
           if (homeC?.team?.shortDisplayName || homeC?.team?.displayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
@@ -3608,6 +3614,13 @@
     const TEAM_ABBR_ALIASES = {
       PHX: 'PHO', BKN: 'BRK', CHA: 'CHO', WSH: 'WAS', SA: 'SAS', GS: 'GSW', NY: 'NYK', UTAH: 'UTA'
     };
+    const normSportAbbr = (raw, sport) => {
+      const u = String(raw || '').trim().toUpperCase();
+      const s = String(sport || (typeof state !== 'undefined' && state.activeSport) || 'nba').toLowerCase();
+      if (s === 'nba' && u === 'NO') return 'NOP';
+      return TEAM_ABBR_ALIASES[u] || u;
+    };
+    window.normSportAbbr = normSportAbbr;
     const ALL30_META_2627 = {
       SAS: { name: 'San Antonio Spurs', conf: 'West #1', lrk: '#1 League', rec: '19-5 (.792)', ortg: '119.5 (#2)', drtg: '108.9 (#4)', nrtg: '+10.5 (#1)', ppg: '117.8 (#2)', oppg: '107.4 (#5)', l10: '8-2', home: '11-2', away: '8-3', pts: 'Victor Wembanyama (31.4)', reb: 'Victor Wembanyama (12.2)', ast: 'Stephon Castle (6.5)', tpm: 'Stephon Castle (2.5)' },
       HOU: { name: 'Houston Rockets', conf: 'West #2', lrk: '#2 League', rec: '17-5 (.773)', ortg: '122.6 (#1)', drtg: '113.1 (#12)', nrtg: '+9.6 (#2)', ppg: '118.3 (#1)', oppg: '109.1 (#8)', l10: '8-2', home: '10-2', away: '7-3', pts: 'Alperen Sengun (22.1)', reb: 'Alperen Sengun (8.9)', ast: 'Alperen Sengun (7.2)', tpm: 'Kevin Durant (1.6)' },
@@ -9176,8 +9189,10 @@
               const comp = ev.competitions && ev.competitions[0];
               const awayC = comp && comp.competitors ? comp.competitors.find(c => c.homeAway === 'away') : null;
               const homeC = comp && comp.competitors ? comp.competitors.find(c => c.homeAway === 'home') : null;
-              const away = awayC ? awayC.team.abbreviation : 'AWY';
-              const home = homeC ? homeC.team.abbreviation : 'HME';
+              const rawAway = awayC ? awayC.team.abbreviation : 'AWY';
+              const rawHome = homeC ? homeC.team.abbreviation : 'HME';
+              const away = String(rawAway).toUpperCase() === 'NO' ? 'NOP' : rawAway;
+              const home = String(rawHome).toUpperCase() === 'NO' ? 'NOP' : rawHome;
               const oddsObj = comp && comp.odds && comp.odds[0] ? comp.odds[0] : null;
               return { matchup: `${away} @ ${home}`, away, home, projMargin: oddsObj && oddsObj.spread ? Math.abs(oddsObj.spread) : 4.5, spreadVal: oddsObj ? oddsObj.spread : 4.5 };
             });
