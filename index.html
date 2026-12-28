@@ -6611,6 +6611,19 @@
     }
 
     function solveSpreadForTeam(game, teamAbbr, thresholdPct, forcePlus = false) {
+      const _spTeam = String(game.sport || (typeof state !== 'undefined' ? state.activeSport : '')).toLowerCase();
+      if (_spTeam === 'soccer') {
+        const isFavS = String(teamAbbr || '').toUpperCase() === String(game.fav || '').toUpperCase();
+        const muS = isFavS ? Math.min(2.0, Number(game.projMargin) || 0.4) : -Math.min(2.0, Number(game.projMargin) || 0.4);
+        const sdS = 1.15;
+        const threshS = Math.min(0.995, thresholdPct / 100);
+        let bestS = 1.5, bestPS = 1 - normCdf((-1.5 - muS) / sdS);
+        for (const l of [0.5, 1.0, 1.5, 2.0, 2.5, 3.0]) {
+          const p = 1 - normCdf((-l - muS) / sdS);
+          if (p >= threshS) { bestS = l; bestPS = p; break; }
+        }
+        return { line: `${teamAbbr} +${bestS.toFixed(1)}`, prob: +(bestPS * 100).toFixed(1) };
+      }
       const partsP = String(game.matchup || '').split('@').map(s => s.trim().toUpperCase());
       const awP = typeof computeL10TeamPace === 'function' ? computeL10TeamPace(partsP[0] || 'AWAY') : { pace: 99.5 };
       const hmP = typeof computeL10TeamPace === 'function' ? computeL10TeamPace(partsP[1] || 'HOME') : { pace: 99.5 };
