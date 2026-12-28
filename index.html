@@ -3606,7 +3606,7 @@
     };
 
     const TEAM_ABBR_ALIASES = {
-      PHX: 'PHO', BKN: 'BRK', CHA: 'CHO', WSH: 'WAS', SA: 'SAS', GS: 'GSW', NY: 'NYK', NO: 'NOP', UTAH: 'UTA'
+      PHX: 'PHO', BKN: 'BRK', CHA: 'CHO', WSH: 'WAS', SA: 'SAS', GS: 'GSW', NY: 'NYK', UTAH: 'UTA'
     };
     const ALL30_META_2627 = {
       SAS: { name: 'San Antonio Spurs', conf: 'West #1', lrk: '#1 League', rec: '19-5 (.792)', ortg: '119.5 (#2)', drtg: '108.9 (#4)', nrtg: '+10.5 (#1)', ppg: '117.8 (#2)', oppg: '107.4 (#5)', l10: '8-2', home: '11-2', away: '8-3', pts: 'Victor Wembanyama (31.4)', reb: 'Victor Wembanyama (12.2)', ast: 'Stephon Castle (6.5)', tpm: 'Stephon Castle (2.5)' },
@@ -4957,7 +4957,7 @@
 
         <!-- 7. Official Multi-Source Verification Backups (Sport-Specific) -->
         ${(() => {
-          const bbrCode = (t) => (typeof state !== 'undefined' && (state.activeSport === 'nfl' || state.activeSport === 'cfb' || state.activeSport === 'soccer')) ? t : ({ PHX: 'PHO', BKN: 'BRK', CHA: 'CHO', WSH: 'WAS', SA: 'SAS', GS: 'GSW', NY: 'NYK', NO: 'NOP', UTAH: 'UTA' }[t] || t);
+          const bbrCode = (t) => (typeof state !== 'undefined' && (state.activeSport === 'nfl' || state.activeSport === 'cfb' || state.activeSport === 'soccer')) ? t : ({ PHX: 'PHO', BKN: 'BRK', CHA: 'CHO', WSH: 'WAS', SA: 'SAS', GS: 'GSW', NY: 'NYK', UTAH: 'UTA' }[t] || t);
           const awBbr = bbrCode(awayT);
           const hmBbr = bbrCode(homeT);
           const awSlug = encodeURIComponent(aw.name || awayT);
@@ -7030,10 +7030,16 @@
       const _isFb = _sp === 'nfl' || _sp === 'cfb';
       const _dkVal = parseFloat(String(g.dkTotal || '').replace(/[^0-9.]/g, '')) || Number(g.projTotal) || (_sp === 'cfb' ? 51.5 : 45.6);
       let _fbTfg = null;
-      if (_isFb && typeof getFbMeta === 'function') {
+      if (_isFb) {
         const _tp = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase().split(' ')[0]);
-        const _aw = getFbMeta(_tp[0], _sp === 'cfb') || {};
-        const _hm = getFbMeta(_tp[1], _sp === 'cfb') || {};
+        const _gFb = (tm) => {
+          if (typeof window.getFbMeta === 'function') return window.getFbMeta(tm, _sp === 'cfb') || {};
+          if (_sp !== 'cfb' && typeof NFL_32_META_2627 !== 'undefined' && NFL_32_META_2627[tm]) return NFL_32_META_2627[tm];
+          if (typeof CFB_30_META_2627 !== 'undefined' && CFB_30_META_2627[tm]) return CFB_30_META_2627[tm];
+          return {};
+        };
+        const _aw = _gFb(_tp[0]);
+        const _hm = _gFb(_tp[1]);
         const _pE = (v) => { const n = parseFloat(String(v || '').replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
         const _expH = (_pE(_hm.offEpa) + _pE(_aw.defEpa)) / 2;
         const _expA = (_pE(_aw.offEpa) + _pE(_hm.defEpa)) / 2;
@@ -14890,7 +14896,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       btts: +(btts * 100).toFixed(1)
     };
   }
-  function getFbMeta(tm, isCfb) {
+  window.getFbMeta = function getFbMeta(tm, isCfb) {
     if (!isCfb && typeof NFL_32_META_2627 !== 'undefined' && NFL_32_META_2627[tm]) return NFL_32_META_2627[tm];
     if (typeof CFB_30_META_2627 !== 'undefined' && CFB_30_META_2627[tm]) {
       const d = CFB_30_META_2627[tm];
