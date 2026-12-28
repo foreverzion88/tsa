@@ -2199,7 +2199,8 @@
 
     function isEligibleByWinRule(p, winnerTeams, leaderSet) {
       if (!winnerTeams || winnerTeams.size === 0) return true;
-      const pTeam = (p.badges || '').split('|').pop().trim().toUpperCase();
+      const _rawPt = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const pTeam = (_rawPt === 'NO' && String(typeof state !== 'undefined' ? state.activeSport : 'nba').toLowerCase() === 'nba') ? 'NOP' : _rawPt;
       if (winnerTeams.has(pTeam)) return true;
       return leaderSet ? leaderSet.has(_normLeaderName(p.name)) : false;
     }
@@ -2225,7 +2226,8 @@
       // 4. Consistency (inverse CV%)
       const consistency = Math.max(0, 50 - (c.cv || 25));
       // 5. Game Read / Team Stats Advantage
-      const pTeam = (p.badges || '').split('|').pop().trim().toUpperCase();
+      const _rawPt = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const pTeam = (_rawPt === 'NO' && String(typeof state !== 'undefined' ? state.activeSport : 'nba').toLowerCase() === 'nba') ? 'NOP' : _rawPt;
       const winBonus = (winnerTeams && winnerTeams.has(pTeam)) ? 8 : 0;
       const safeBonus = p.riskStatus === 'NO BLOWOUT RISK' ? 6 : 0;
       const leaderBonus = (leaderSet && leaderSet.has(_normLeaderName(p.name))) ? 6 : 0;
@@ -2957,7 +2959,7 @@
     function renderSportKpis() {
       const games = getActiveGames();
       const players = getActivePlayers();
-      const mlBuys = games.filter(g => g.mlVerdict === 'BUY' || g.mlVerdict === 'VALUE DOG').length;
+      const mlBuys = games.filter(g => g.mlVerdict === 'BUY' || g.mlVerdict === 'VALUE DOG' || g.mlVerdict === 'ENGINE LIVE' || Number(g.mlProb) >= 50).length;
       let totalLegs = 0;
       let eliteCount = 0;
       players.forEach(p => {
@@ -2989,7 +2991,8 @@
 
     function computePropRegression(p, c, game) {
       const g = game || (getActiveGames().find(item => item.matchup === p.matchup) || {});
-      const pTeam = (p.badges || '').split('|').pop().trim().toUpperCase();
+      const _rawPt = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const pTeam = (_rawPt === 'NO' && String(typeof state !== 'undefined' ? state.activeSport : 'nba').toLowerCase() === 'nba') ? 'NOP' : _rawPt;
       const isWin = g.fav && String(g.fav).toUpperCase() === pTeam;
       const isSafe = p.riskStatus === 'NO BLOWOUT RISK';
       const logs = c.logs || [];
@@ -3029,7 +3032,8 @@
     }
 
     function buildPropMismatchAndEdge(p, c, game) {
-      const pTeam = (p.badges || '').split('|').pop().trim().toUpperCase();
+      const _rawPt = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const pTeam = (_rawPt === 'NO' && String(typeof state !== 'undefined' ? state.activeSport : 'nba').toLowerCase() === 'nba') ? 'NOP' : _rawPt;
       const pos = (p.badges || '').split('|')[0].trim() || 'Starter';
       const g = game || (getActiveGames().find(item => item.matchup === p.matchup) || {});
       const isWin = g.fav && String(g.fav).toUpperCase() === pTeam;
@@ -3383,6 +3387,7 @@
 
       const resolvePTeam = (p) => {
         const raw = String(p.team || (p.badges || '').split('|').pop() || '').trim().toUpperCase();
+        if (raw === 'NO' && String(typeof state !== 'undefined' ? state.activeSport : 'nba').toLowerCase() === 'nba') return 'NOP';
         return (typeof TEAM_ABBR_ALIASES !== 'undefined' && TEAM_ABBR_ALIASES[raw]) || raw;
       };
       const allPl = typeof getActivePlayers === 'function' ? getActivePlayers() : [];
@@ -4133,7 +4138,7 @@
       const existingIdx = tsaSlipLegs.findIndex(x => x.id === id);
       if (existingIdx >= 0) {
         tsaSlipLegs.splice(existingIdx, 1);
-        showToast(`Removed ${teamLabel} ML from Slip`);
+        showToast(String(teamLabel).toUpperCase() === 'DRAW' ? 'Removed Draw from Slip' : `Removed ${teamLabel} ML from Slip`);
       } else {
         tsaSlipLegs.push({
           id,
@@ -4145,7 +4150,7 @@
           line: String(teamLabel).toUpperCase() === 'DRAW' ? 'Draw' : `${teamLabel} ML`,
           prob: Number(probVal) || 55.0
         });
-        showToast(`Added ${teamLabel} ML to Slip!`);
+        showToast(String(teamLabel).toUpperCase() === 'DRAW' ? 'Added Draw to Slip!' : `Added ${teamLabel} ML to Slip!`);
       }
       if (typeof renderSlipBuilder === 'function') renderSlipBuilder();
     }
@@ -6532,7 +6537,7 @@
 
         const favT = String(g.fav || homeT).toUpperCase();
         const rawTrue = Number(g.mlProb) || 60.0;
-        const homeTrue = (matchedSlate && matchedSlate.fav ? String(matchedSlate.fav).toUpperCase() : favT) === homeT ? rawTrue : +(100 - rawTrue).toFixed(1);
+        const homeTrue = favT === homeT ? rawTrue : +(100 - rawTrue).toFixed(1);
         const awayTrue = +(100 - homeTrue).toFixed(1);
         const dkSideStr = g.dkSide || g.mlPick || '--';
         const impSplit = computeSpreadImpliedSplit(dkSideStr, awayT, homeT, rawTrue, favT);
@@ -7362,7 +7367,8 @@
       } else if (tMode === 'active') {
         const filtered = getFilteredPlayers(activePlayers);
         filtered.forEach(p => {
-          const pTeam = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const _rawPt = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const pTeam = (_rawPt === 'NO' && String(typeof state !== 'undefined' ? state.activeSport : 'nba').toLowerCase() === 'nba') ? 'NOP' : _rawPt;
           const tierObj = getRoleTier(normN(p.name));
           const _gH2h = activeGames.find(item => item.matchup === p.matchup);
           const _hLogs = (_gH2h && _gH2h.h2hDossier && Array.isArray(_gH2h.h2hDossier.logs)) ? _gH2h.h2hDossier.logs : [];
@@ -7580,7 +7586,8 @@
         const teamOrder = [];
         const teamMap = {};
         filtered.forEach(p => {
-          const team = (p.badges || '').split('|').pop().trim().toUpperCase() || 'TEAM';
+          const _rawTm = (p.badges || '').split('|').pop().trim().toUpperCase() || 'TEAM';
+          const team = (_rawTm === 'NO' && String(typeof state !== 'undefined' ? state.activeSport : 'nba').toLowerCase() === 'nba') ? 'NOP' : _rawTm;
           if (!teamMap[team]) {
             teamMap[team] = [];
             teamOrder.push(team);
@@ -7598,7 +7605,8 @@
 
           const impact = typeof computePlayerImpactStats === 'function' ? computePlayerImpactStats(p) : null;
           const comboInfo = typeof getBestPlayerCombos === 'function' ? getBestPlayerCombos(p, state.threshold || 80) : null;
-          const pTeam = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const _rawPt = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const pTeam = (_rawPt === 'NO' && String(typeof state !== 'undefined' ? state.activeSport : 'nba').toLowerCase() === 'nba') ? 'NOP' : _rawPt;
           const pGame = gameByMatchup[p.matchup];
           const pOpp = pGame ? (String(pGame.matchup || '').split('@').map(s => s.trim().toUpperCase()).find(t => t !== pTeam) || '') : '';
           const impactBar = impact ? `<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-300 bg-slate-950/60 border border-slate-800/80 rounded px-2 py-1"><span><strong>+/-:</strong> <span class="${impact.pmNum >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${impact.plusMinus}</span></span> &bull; <span><strong>On/Off:</strong> ${impact.onOff}</span> &bull; <span><strong>USG:</strong> ${impact.usg}</span> &bull; <span><strong>TS%:</strong> ${impact.ts}</span>${comboInfo?.bestCombo ? ` &bull; <span class="text-cyan-300 font-bold">Best Combo: ${comboInfo.bestCombo.comboName} (${comboInfo.bestCombo.avgProb}%)</span>` : ''}</div>` : '';
@@ -8705,7 +8713,8 @@
         const teamGroupsL = {};
         const teamOrderL = [];
         activePlayers.forEach(p => {
-          const team = (p.badges || '').split('|').pop().trim().toUpperCase() || 'TEAM';
+          const _rawTm = (p.badges || '').split('|').pop().trim().toUpperCase() || 'TEAM';
+          const team = (_rawTm === 'NO' && String(typeof state !== 'undefined' ? state.activeSport : 'nba').toLowerCase() === 'nba') ? 'NOP' : _rawTm;
           const pra = (p.cats || []).find(c => c.cat === 'PRA');
           const pts = (p.cats || []).find(c => c.cat === 'PTS');
           const score = pra ? pra.mean : (pts ? pts.mean : 0);
@@ -11182,7 +11191,8 @@
           if (String(p.injuryStatus || '').toUpperCase() === 'OUT' || _outSetQa.has(_normQa(p.name))) {
             issues.push({ severity: 'HIGH', sport: sp.toUpperCase(), target: p.name, msg: 'OUT player leaked past Engine 1 Injury Firewall' });
           }
-          const pTeam = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const _rawPt = (p.badges || '').split('|').pop().trim().toUpperCase();
+          const pTeam = (_rawPt === 'NO' && String(typeof state !== 'undefined' ? state.activeSport : 'nba').toLowerCase() === 'nba') ? 'NOP' : _rawPt;
           const nk = _normQa(p.name);
           if (nk && pTeam) {
             if (_playerTeamsQa[nk] && _playerTeamsQa[nk] !== pTeam) {
