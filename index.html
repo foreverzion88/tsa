@@ -909,11 +909,14 @@
 
     function solveTotalAtThreshold(game, thresholdPct) {
       if (thresholdPct === 80 && game.altTotal) {
-        return { line: game.altTotal, prob: game.altTotalProb };
+        const cleanAlt = String(game.altTotal).replace(/o-|Over\s+-/gi, 'Over ').replace(/-(\d)/g, '$1');
+        if (!/-\d/.test(String(game.altTotal))) {
+          return { line: game.altTotal, prob: game.altTotalProb };
+        }
       }
-      const totalSd = 14.5;
+      const mu = Number(game.projTotal) > 0 ? Number(game.projTotal) : 220;
+      const totalSd = mu < 12 ? 1.55 : (mu < 65 ? 9.5 : 14.5);
       const thresh = Math.min(0.995, thresholdPct / 100);
-      const mu = game.projTotal;
       const isUnder = (game.dkTotal || '').toUpperCase().includes('UNDER');
 
       if (isUnder) {
@@ -939,7 +942,7 @@
             break;
           }
         }
-        return { line: `Over ${bestLine.toFixed(1)}`, prob: +(bestProb * 100).toFixed(2) };
+        return { line: `Over ${Math.max(0.5, bestLine).toFixed(1)}`, prob: +(bestProb * 100).toFixed(2) };
       }
     }
 
@@ -2470,9 +2473,9 @@
         const ri = getSoccerRoundInfo(state.selectedDate, state.soccerLeague || 'all');
         const shortT = ri.term === 'Matchday' ? 'MD' : 'MW';
         if (prevB) prevB.innerHTML = `&larr; ${shortT} ${Math.max(1, ri.num - 1)}`;
-        if (yestB) yestB.textContent = `${ri.term} ${Math.max(1, ri.curNum - 1)}`;
-        if (todB) todB.textContent = `${ri.term} ${ri.curNum}`;
-        if (tomB) tomB.textContent = `${ri.term} ${ri.curNum + 1}`;
+        if (yestB) yestB.textContent = `${ri.term} ${Math.max(1, ri.num - 1)}`;
+        if (todB) todB.textContent = `${ri.term} ${ri.num}`;
+        if (tomB) tomB.textContent = `${ri.term} ${ri.num + 1}`;
         if (nextB) nextB.innerHTML = `${shortT} ${ri.num + 1} &rarr;`;
       } else if (isFbWk) {
         if (prevB) prevB.innerHTML = `&larr; Week ${Math.max(1, wk - 1)}`;
@@ -12434,7 +12437,7 @@
         });
       })();
       loadState();
-      const _ti = document.getElementById('thresholdInput'); if (_ti) { if (!state.threshold || state.threshold < 50) state.threshold = 80; _ti.value = state.threshold; }
+      const _ti = document.getElementById('thresholdInput'); if (_ti) { if (state.default80Enabled !== false || !state.threshold || state.threshold < 50) state.threshold = 80; _ti.value = state.threshold; }
 
       document.querySelectorAll('.sport-tab').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -12455,6 +12458,9 @@
       document.querySelectorAll('.sched-sport-tab').forEach(btn => {
         btn.addEventListener('click', () => {
           state.scheduleSport = btn.dataset.schedSport;
+          if (state.scheduleSport === 'nba') {
+            state.selectedDate = formatDateYmd(new Date());
+          }
           fetchScheduleForDate(state.selectedDate);
         });
       });
@@ -12727,6 +12733,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       });
       document.getElementById('backFromGameReadBtn').addEventListener('click', () => {
         state.activeGameReadId = null;
+        if (typeof window.tsaHideInlineStandings === 'function') window.tsaHideInlineStandings();
         if (typeof state.nbaSubTab !== 'undefined' && state.nbaSubTab === 'standings') {
           state.nbaSubTab = 'games';
         }
@@ -12735,6 +12742,8 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         }
         renderNavigation();
         if (typeof renderAll === 'function') renderAll();
+        const mlTab = document.querySelector('.market-tab[data-tab="ml"]');
+        if (mlTab && !document.getElementById('mlCardsList')?.offsetParent) mlTab.click();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         if (window.lucide) lucide.createIcons();
       });
@@ -13480,6 +13489,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       };
     }
     lsBar.style.setProperty('display', isSportView ? 'flex' : 'none', 'important');
+    window.tsaHideInlineStandings = hideInlineStandingsPanel;
     if (!isSportView) hideInlineStandingsPanel();
   }
 
