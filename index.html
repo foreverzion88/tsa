@@ -1521,8 +1521,8 @@
               const away = (sp === 'nba' && String(rawAway).toUpperCase() === 'NO') ? 'NOP' : rawAway;
               const home = (sp === 'nba' && String(rawHome).toUpperCase() === 'NO') ? 'NOP' : rawHome;
               if (sp === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
-                if (awayC?.team?.displayName || awayC?.team?.shortDisplayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
-                if (homeC?.team?.displayName || homeC?.team?.shortDisplayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
+                if (awayC?.team?.displayName || awayC?.team?.shortDisplayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.displayName || awayC.team.shortDisplayName;
+                if (homeC?.team?.displayName || homeC?.team?.shortDisplayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.displayName || homeC.team.shortDisplayName;
               }
               const stType = ev.status?.type || {};
               const stateStr = stType.state === 'post' ? 'FINAL' : stType.state === 'in' ? 'LIVE' : 'UPCOMING';
@@ -1583,8 +1583,8 @@
               const away = (state.scheduleSport === 'nba' && String(rawAway).toUpperCase() === 'NO') ? 'NOP' : rawAway;
               const home = (state.scheduleSport === 'nba' && String(rawHome).toUpperCase() === 'NO') ? 'NOP' : rawHome;
               if (state.scheduleSport === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
-                if (awayC?.team?.displayName || awayC?.team?.shortDisplayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
-                if (homeC?.team?.displayName || homeC?.team?.shortDisplayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
+                if (awayC?.team?.displayName || awayC?.team?.shortDisplayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.displayName || awayC.team.shortDisplayName;
+                if (homeC?.team?.displayName || homeC?.team?.shortDisplayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.displayName || homeC.team.shortDisplayName;
               }
               const stType = ev.status && ev.status.type ? ev.status.type : {};
               const stateStr = stType.state === 'post' ? 'FINAL' : stType.state === 'in' ? 'LIVE' : 'UPCOMING';
@@ -2050,8 +2050,8 @@
         const away = (sport === 'nba' && String(rawAway).toUpperCase() === 'NO') ? 'NOP' : rawAway;
         const home = (sport === 'nba' && String(rawHome).toUpperCase() === 'NO') ? 'NOP' : rawHome;
         if (sport === 'soccer' && typeof SOCCER_FULL_NAMES !== 'undefined') {
-          if (awayC?.team?.displayName || awayC?.team?.shortDisplayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.shortDisplayName || awayC.team.displayName;
-          if (homeC?.team?.displayName || homeC?.team?.shortDisplayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.shortDisplayName || homeC.team.displayName;
+          if (awayC?.team?.displayName || awayC?.team?.shortDisplayName) SOCCER_FULL_NAMES[away.toUpperCase()] = awayC.team.displayName || awayC.team.shortDisplayName;
+          if (homeC?.team?.displayName || homeC?.team?.shortDisplayName) SOCCER_FULL_NAMES[home.toUpperCase()] = homeC.team.displayName || homeC.team.shortDisplayName;
         }
         const stType = ev.status?.type || {};
         const gSt = stType.state === 'post' ? 'FINAL' : stType.state === 'in' ? 'LIVE' : 'UPCOMING';
@@ -2595,7 +2595,7 @@
           ? `<span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">FINAL ${g.awayScore ?? 0}-${g.homeScore ?? 0}</span>`
           : isLive
             ? `<span class="rounded bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-bold text-rose-300">LIVE ${g.awayScore ?? 0}-${g.homeScore ?? 0}</span>`
-            : `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">${isWk ? `Wk ${wk} • ` : ''}${g.time || 'TBD'}</span>`;
+            : `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">${isSocSched ? `MW ${getSoccerRoundInfo(state.selectedDate, state.soccerLeague || 'all').num} • ` : (isWk ? `Wk ${wk} • ` : '')}${g.time || 'TBD'}</span>`;
 
         const cardSport = g._sport || state.scheduleSport;
         const awDispS = getDisplayTeamName(awayT, cardSport);
@@ -2608,7 +2608,13 @@
           const spV = parseFloat(spMatch[2]);
           if (!isNaN(spV)) favT = spV <= 0 ? spTm : (spTm === awayT ? homeT : awayT);
         }
-        const rawTrue = Number(matchedSlate?.mlProb) || (spMatch ? Math.min(98.5, Math.max(54, 52 + Math.abs(parseFloat(spMatch[2])) * 2.6)) : 58.5);
+        const rawSpVal = spMatch ? Math.abs(parseFloat(spMatch[2])) : 0;
+        const mlOddsFallback = (isSocSched || rawSpVal >= 60)
+          ? (spMatch && parseFloat(spMatch[2]) < 0
+              ? +(100 * rawSpVal / (rawSpVal + 100)).toFixed(1)
+              : (spMatch ? +(100 * 100 / (rawSpVal + 100)).toFixed(1) : 52.0))
+          : Math.min(92.0, Math.max(52.0, 52 + rawSpVal * 2.6));
+        const rawTrue = Number(matchedSlate?.mlProb) || (spMatch ? mlOddsFallback : 52.0);
         const homeTrue = favT === homeT ? rawTrue : +(100 - rawTrue).toFixed(1);
         const awayTrue = +(100 - homeTrue).toFixed(1);
         const impSplitS = computeSpreadImpliedSplit(dkSideStr, awayT, homeT, rawTrue, favT);
@@ -2634,7 +2640,7 @@
         const scoreHmHtml = g.homeScore !== null ? `<span class="ml-1 text-emerald-400 font-black">(${g.homeScore})</span>` : '';
 
         return `
-          <div data-sched-sport="${cardSport}" data-sched-gid="${gidAttr}" data-sched-away="${awayT}" data-sched-home="${homeT}" data-sched-time="${g.time || 'TBD'}" data-sched-dks="${dkSideStr}" data-sched-dkt="${dkTotStr}" class="sched-matchup-card cursor-pointer rounded-xl border border-slate-800 bg-slate-900/75 hover:border-cyan-400/70 hover:bg-slate-900 p-4 space-y-2.5 transition font-sans">
+          <div data-sched-sport="${cardSport}" data-sched-gid="${gidAttr}" data-sched-away="${awayT}" data-sched-home="${homeT}" data-sched-time="${g.time || 'TBD'}" data-sched-prob="${homeTrue.toFixed(1)}" data-sched-imp="${homeImp.toFixed(1)}" data-sched-dks="${dkSideStr}" data-sched-dkt="${dkTotStr}" class="sched-matchup-card cursor-pointer rounded-xl border border-slate-800 bg-slate-900/75 hover:border-cyan-400/70 hover:bg-slate-900 p-4 space-y-2.5 transition font-sans">
             <div class="flex items-center justify-between gap-2 text-xs">
               <div class="flex flex-wrap items-center gap-1.5">
                 ${state.scheduleSport === 'all' ? `<span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">${cardSport.toUpperCase()}</span>` : ''}
@@ -2677,9 +2683,9 @@
 
             <!-- Two-Sided Sportsbook + Slip Buttons -->
             <div class="grid ${isSocSched ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 pt-1 text-[11px]">
-              <button type="button" data-slip-team="${awDispS}" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="${awayTrue.toFixed(1)}" data-slip-sport="${cardSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-cyan-400 hover:bg-slate-800 px-2 py-1.5 font-bold text-white transition">+ ${awayT} ML (${awayTrue.toFixed(0)}%)</button>
-              ${isSocSched ? `<button type="button" data-slip-team="Draw" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="28.0" data-slip-sport="${cardSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-amber-400 hover:bg-slate-800 px-2 py-1.5 font-bold text-amber-300 transition">+ Draw</button>` : ''}
-              <button type="button" data-slip-team="${hmDispS}" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="${homeTrue.toFixed(1)}" data-slip-sport="${cardSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-emerald-400 hover:bg-slate-800 px-2.5 py-1.5 font-bold text-white transition">+ ${homeT} ML (${homeTrue.toFixed(0)}%)</button>
+              <button type="button" ${isFinal ? 'disabled' : ''} data-slip-team="${awDispS}" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="${awayTrue.toFixed(1)}" data-slip-sport="${cardSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 px-2 py-1.5 font-bold text-white transition ${isFinal ? 'opacity-45 cursor-not-allowed' : 'hover:border-cyan-400 hover:bg-slate-800'}">${isFinal ? `${awayT} ML (FINAL)` : `+ ${awayT} ML (${awayTrue.toFixed(0)}%)`}</button>
+              ${isSocSched ? `<button type="button" ${isFinal ? 'disabled' : ''} data-slip-team="Draw" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="28.0" data-slip-sport="${cardSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 px-2 py-1.5 font-bold text-amber-300 transition ${isFinal ? 'opacity-45 cursor-not-allowed' : 'hover:border-amber-400 hover:bg-slate-800'}">${isFinal ? 'Draw' : '+ Draw (28%)'}</button>` : ''}
+              <button type="button" ${isFinal ? 'disabled' : ''} data-slip-team="${hmDispS}" data-slip-matchup="${awDispS} @ ${hmDispS}" data-slip-prob="${homeTrue.toFixed(1)}" data-slip-sport="${cardSport.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 px-2.5 py-1.5 font-bold text-white transition ${isFinal ? 'opacity-45 cursor-not-allowed' : 'hover:border-emerald-400 hover:bg-slate-800'}">${isFinal ? `${homeT} ML (FINAL)` : `+ ${homeT} ML (${homeTrue.toFixed(0)}%)`}</button>
             </div>
           </div>
         `;
@@ -2817,7 +2823,7 @@
             <div class="space-y-1 pt-1 text-[10.5px]">
               <div class="grid ${isSocCard ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5">
                 <button type="button" data-slip-team="${awDisp}" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="${awayTrue.toFixed(1)}" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-cyan-400 px-2 py-1.5 font-bold text-white transition">+ ${awDisp} ML (${awayTrue.toFixed(0)}%)</button>
-                ${isSocCard ? `<button type="button" data-slip-team="Draw" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="28.0" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-amber-400 px-2 py-1.5 font-bold text-amber-300 transition">+ Draw</button>` : ''}
+                ${isSocCard ? `<button type="button" data-slip-team="Draw" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="28.0" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-amber-400 px-2 py-1.5 font-bold text-amber-300 transition">+ Draw (28%)</button>` : ''}
                 <button type="button" data-slip-team="${hmDisp}" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="${homeTrue.toFixed(1)}" data-slip-sport="${sportLabel}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-emerald-400 px-2 py-1.5 font-bold text-white transition">+ ${hmDisp} ML (${homeTrue.toFixed(0)}%)</button>
               </div>
               <div class="grid grid-cols-2 gap-1.5">
@@ -6574,7 +6580,7 @@
             <!-- Two-Sided Sportsbook + Slip Buttons -->
             <div class="grid ${isSocMl ? 'grid-cols-3' : 'grid-cols-2'} gap-2 pt-0.5 text-xs">
               <button type="button" data-slip-team="${awDisp}" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="${awayTrue.toFixed(1)}" data-slip-sport="${spKey.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-cyan-400 hover:bg-slate-800 px-2.5 py-1.5 font-bold text-white transition">+ ${awayT} ML (${awayTrue.toFixed(0)}%)</button>
-              ${isSocMl ? `<button type="button" data-slip-team="Draw" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="28.0" data-slip-sport="${spKey.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-amber-400 hover:bg-slate-800 px-2.5 py-1.5 font-bold text-amber-300 transition">+ Draw</button>` : ''}
+              ${isSocMl ? `<button type="button" data-slip-team="Draw" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="28.0" data-slip-sport="${spKey.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-amber-400 hover:bg-slate-800 px-2.5 py-1.5 font-bold text-amber-300 transition">+ Draw (28%)</button>` : ''}
               <button type="button" data-slip-team="${hmDisp}" data-slip-matchup="${awDisp} @ ${hmDisp}" data-slip-prob="${homeTrue.toFixed(1)}" data-slip-sport="${spKey.toUpperCase()}" class="ml-slip-btn rounded-lg border border-slate-700 bg-slate-800/90 hover:border-emerald-400 hover:bg-slate-800 px-2.5 py-1.5 font-bold text-white transition">+ ${homeT} ML (${homeTrue.toFixed(0)}%)</button>
             </div>
 
@@ -7170,7 +7176,7 @@
               <div class="flex items-center justify-between gap-2 border-t border-slate-800/70 pt-1">
                 <span class="text-slate-400">Alt Under (${thresh}%+ Safe)</span>
                 <div class="flex items-center gap-1.5">
-                  <span class="font-bold text-amber-300 tabular-nums">Under ${(Number(g.projTotal || 220) + ((thresh - 50) * 0.35)).toFixed(1)}</span>
+                  <span class="font-bold text-amber-300 tabular-nums">Under ${(Number(g.projTotal || 220) + ((thresh - 50) * 0.35)).toFixed(1)} <span class="text-slate-400 font-normal">(${thresh.toFixed(0)}%+)</span></span>
                   <button type="button" data-slip-team="Under ${(Number(g.projTotal || 220) + ((thresh - 50) * 0.35)).toFixed(1)}" data-slip-matchup="${g.matchup}" data-slip-prob="${thresh}" data-slip-sport="${String(state.activeSport || 'NBA').toUpperCase()}" class="ml-slip-btn rounded border border-amber-500/40 bg-amber-950/50 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 hover:bg-amber-600 hover:text-white transition">+ Under</button>
                 </div>
               </div>
@@ -13068,11 +13074,15 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
         if (!targetG) {
           targetG = {
             id: gid, sport: sp, matchup: `${awayT} @ ${homeT}`, time: card.dataset.schedTime || 'TBD',
-            fav: homeT, projMargin: 3.5, mlPick: `${homeT} ML`, mlProb: 58.5, impliedMl: 54.7,
+            fav: homeT, projMargin: sp === 'soccer' ? 0.4 : 3.5, mlPick: `${homeT} ML`,
+            mlProb: Number(card.dataset.schedProb) || (sp === 'soccer' ? 51.0 : 54.0),
+            impliedMl: Number(card.dataset.schedImp) || 50.0,
             mlVerdict: sp === 'nba' || sp === 'wnba' || sp === 'ncaab' ? 'BUY' : 'ENGINE LIVE',
-            dkSide: card.dataset.schedDks || `${homeT} ML`, altSpread: `${homeT} +4.5`, altSpreadProb: 81.5,
-            plusSpread: `${homeT} +4.5`, plusSpreadProb: 81.5,
-            dkTotal: card.dataset.schedDkt || 'O/U --', altTotal: card.dataset.schedDkt || 'Over', altTotalProb: 81.0,
+            dkSide: card.dataset.schedDks || `${homeT} ML`,
+            altSpread: sp === 'soccer' ? `${homeT} +1.5` : `${homeT} +4.5`, altSpreadProb: 81.5,
+            plusSpread: sp === 'soccer' ? `${homeT} +1.5` : `${homeT} +4.5`, plusSpreadProb: 81.5,
+            dkTotal: card.dataset.schedDkt || (sp === 'soccer' ? 'O/U 2.5' : 'O/U --'),
+            altTotal: sp === 'soccer' ? 'Over 1.5' : (card.dataset.schedDkt || 'Over'), altTotalProb: 81.0,
             projTotal: 0, luckTag: `${sp.toUpperCase()} Schedule Sync`, e1Notes: 'Opened from Schedule & Scores'
           };
           if (sp === 'nba') state.nbaGames.unshift(targetG);
