@@ -6622,7 +6622,13 @@
           const p = 1 - normCdf((-l - muS) / sdS);
           if (p >= threshS) { bestS = l; bestPS = p; break; }
         }
-        return { line: `${teamAbbr} +${bestS.toFixed(1)}`, prob: +(bestPS * 100).toFixed(1) };
+        return {
+          team: teamAbbr,
+          isFav: isFavS,
+          lineVal: bestS,
+          line: `${teamAbbr} +${bestS.toFixed(1)}`,
+          prob: +(bestPS * 100).toFixed(2)
+        };
       }
       const partsP = String(game.matchup || '').split('@').map(s => s.trim().toUpperCase());
       const awP = typeof computeL10TeamPace === 'function' ? computeL10TeamPace(partsP[0] || 'AWAY') : { pace: 99.5 };
