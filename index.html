@@ -331,7 +331,7 @@
           <div>
             <div class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Football</div>
             <div class="text-base font-bold text-white mt-0.5">NFL Slate</div>
-            <div class="text-xs text-slate-400 mt-0.5">Week 14 &bull; Shared Scaffolding</div>
+            <div class="text-xs text-slate-400 mt-0.5">Live Master Engine &bull; NFL</div>
           </div>
           <button data-jump="nfl:ml" type="button" class="jump-link rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700">Open</button>
         </div>
@@ -340,7 +340,7 @@
           <div>
             <div class="text-xs font-bold text-amber-400 uppercase tracking-wider">Soccer</div>
             <div class="text-base font-bold text-white mt-0.5">EPL &amp; La Liga</div>
-            <div class="text-xs text-slate-400 mt-0.5">Live EPL &bull; Shared Scaffolding</div>
+            <div class="text-xs text-slate-400 mt-0.5">Live Master Engine &bull; EPL &amp; La Liga</div>
           </div>
           <button data-jump="soccer:ml" type="button" class="jump-link rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700">Open</button>
         </div>
@@ -2441,17 +2441,19 @@
 
     function getSoccerRoundInfo(ymd, leagueId) {
       const wk = getScheduleWeekNumber(ymd);
+      const curWk = getScheduleWeekNumber(formatDateYmd(new Date()));
       const offset = wk - 14;
+      const curOffset = curWk - 14;
       if (leagueId === 'uefa.champions') {
         const md = Math.max(1, 6 + offset);
-        return { term: 'Matchday', num: md, curNum: 6, label: `Matchday ${md}` };
+        return { term: 'Matchday', num: md, curNum: Math.max(1, 6 + curOffset), label: `Matchday ${md}` };
       }
       if (leagueId === 'esp.1' || leagueId === 'mex.1') {
         const md = Math.max(1, 16 + offset);
-        return { term: 'Matchday', num: md, curNum: 16, label: `Matchday ${md} (Jornada)` };
+        return { term: 'Matchday', num: md, curNum: Math.max(1, 16 + curOffset), label: `Matchday ${md} (Jornada)` };
       }
       const mw = Math.max(1, 15 + offset);
-      return { term: 'Matchweek', num: mw, curNum: 15, label: `Matchweek ${mw}` };
+      return { term: 'Matchweek', num: mw, curNum: Math.max(1, 15 + curOffset), label: `Matchweek ${mw}` };
     }
 
     function syncScheduleNavLabels() {
@@ -3450,10 +3452,16 @@
     }
 
     function renderGameReadSubTabs() {
+      const _sp = String(typeof state !== 'undefined' ? (state.activeSport || 'nba') : 'nba').toLowerCase();
+      const e2Label = _sp === 'soccer'
+        ? 'Engine 2: xG Geometry & Poisson Matrix'
+        : (_sp === 'nfl' || _sp === 'cfb')
+          ? 'Engine 2: Trench Geometry & EPA'
+          : 'Engine 2: Floor Geometry & RANR';
       const tabs = [
-        { id: 'all', label: 'All Engines (1–3)' },
+        { id: 'all', label: 'All Engines (1–4)' },
         { id: 'e1', label: 'Engine 1: Roster & Slate' },
-        { id: 'e2', label: 'Engine 2: Floor Geometry & RANR' },
+        { id: 'e2', label: e2Label },
         { id: 'e3', label: 'Engine 3: ML Dashboard & O/U Ladder' }
       ];
       document.querySelectorAll('.gr-sub-tab').forEach((btn, idx) => {
@@ -4100,8 +4108,11 @@
       } else {
         tsaSlipLegs.push({
           id,
-          player: `${teamLabel} ML`,
-          matchup: `${sportLabel.toUpperCase()} • ${matchupStr}`,
+          isMl: true,
+          player: `${teamLabel}`,
+          team: String(sportLabel || 'TSA').toUpperCase(),
+          matchup: `${String(sportLabel || 'TSA').toUpperCase()} • ${matchupStr || teamLabel}`,
+          prop: String(matchupStr || teamLabel),
           line: `${teamLabel} ML`,
           prob: Number(probVal) || 55.0
         });
@@ -9524,15 +9535,22 @@
       combEl.textContent = `${combPct.toFixed(2)}%`;
       oddsEl.textContent = oddsStr;
 
-      list.innerHTML = tsaSlipLegs.map((l, idx) => `
+      list.innerHTML = tsaSlipLegs.map((l, idx) => {
+        const subTag = l.team || (l.matchup ? l.matchup.split('•')[0].trim() : 'TSA');
+        const detailLine = l.isMl
+          ? `${l.prop || l.matchup || l.line || 'Moneyline'}`
+          : (l.prop ? `Over ${l.prop}` : (l.line || 'Pick'));
+        const headText = l.isMl ? (l.line || `${l.player} ML`) : (l.player || 'Selection');
+        return `
         <div class="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-left">
-          <div>
-            <div class="font-bold text-white">${l.player} <span class="text-[10px] text-slate-400">(${l.team})</span></div>
-            <div class="text-[11px] text-emerald-300 font-semibold">Over ${l.prop} &bull; ${Number(l.prob).toFixed(2)}%</div>
+          <div class="min-w-0">
+            <div class="font-bold text-white truncate">${headText} <span class="text-[10px] text-slate-400">(${subTag})</span></div>
+            <div class="text-[11px] text-emerald-300 font-semibold truncate">${detailLine} &bull; ${Number(l.prob || 0).toFixed(2)}%</div>
           </div>
-          <button type="button" data-rm-slip="${idx}" class="rm-slip-btn rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-rose-300 hover:bg-rose-700 hover:text-white">&times;</button>
+          <button type="button" data-rm-slip="${idx}" class="rm-slip-btn shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-rose-300 hover:bg-rose-700 hover:text-white">&times;</button>
         </div>
-      `).join('');
+      `;
+      }).join('');
 
       document.querySelectorAll('.rm-slip-btn').forEach(b => {
         b.addEventListener('click', () => {
@@ -10342,7 +10360,7 @@
         if (!silent && typeof showToast === 'function') showToast(`Synced ${matched} live sportsbook lines from backend!`);
       } catch (err) {
         if (badge) {
-          badge.textContent = 'Offline (Fallback)';
+          badge.textContent = 'ESPN Live (Fallback)';
           badge.className = 'rounded-full bg-slate-800 px-1.5 py-0.5 text-[9px] font-semibold text-slate-400';
         }
         if (!silent && typeof showToast === 'function') showToast('Backend not reachable at ' + baseUrl + ' — using ESPN/built-in fallback.');
@@ -12416,7 +12434,7 @@
         });
       })();
       loadState();
-      document.getElementById('thresholdInput').value = state.threshold;
+      const _ti = document.getElementById('thresholdInput'); if (_ti) { if (!state.threshold || state.threshold < 50) state.threshold = 80; _ti.value = state.threshold; }
 
       document.querySelectorAll('.sport-tab').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -12424,6 +12442,7 @@
           const sp = btn.dataset.sport;
           if (sp === 'basketball') {
             state.activeSport = state.lastBasketballSport || 'nba';
+            state.selectedDate = formatDateYmd(new Date());
           } else if (sp === 'football') {
             state.activeSport = state.lastFootballSport || 'nfl';
           } else {
@@ -12708,7 +12727,15 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
       });
       document.getElementById('backFromGameReadBtn').addEventListener('click', () => {
         state.activeGameReadId = null;
+        if (typeof state.nbaSubTab !== 'undefined' && state.nbaSubTab === 'standings') {
+          state.nbaSubTab = 'games';
+        }
+        if (typeof state.soccerSubTab !== 'undefined' && state.soccerSubTab === 'standings') {
+          state.soccerSubTab = 'games';
+        }
         renderNavigation();
+        if (typeof renderAll === 'function') renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         if (window.lucide) lucide.createIcons();
       });
       document.getElementById('copyGameReadBtn').addEventListener('click', () => {
@@ -13212,7 +13239,7 @@ document.querySelectorAll('.gr-sub-tab').forEach(btn => {
   </script>
 
   <!-- Floating TSA Parlay / Slip Builder -->
-  <div id="tsaSlipDrawer" class="fixed bottom-4 right-4 z-50 w-80 max-w-[92vw] rounded-xl border border-amber-500/50 bg-slate-950/95 shadow-2xl backdrop-blur">
+  <div id="tsaSlipDrawer" class="fixed bottom-3 right-3 z-40 w-72 max-w-[88vw] rounded-xl border border-amber-500/50 bg-slate-950/95 shadow-2xl backdrop-blur transition-all">
     <div id="tsaSlipHeader" class="flex cursor-pointer items-center justify-between rounded-t-xl border-b border-slate-800 bg-gradient-to-r from-slate-900 via-slate-950 to-slate-900 px-3.5 py-2.5">
       <div class="flex items-center gap-2">
         <span class="inline-flex h-6 w-6 items-center justify-center rounded bg-amber-500 text-[10px] font-black text-slate-950">TSA</span>
