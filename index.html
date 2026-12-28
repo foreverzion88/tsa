@@ -4957,7 +4957,7 @@
 
         <!-- 7. Official Multi-Source Verification Backups (Sport-Specific) -->
         ${(() => {
-          const bbrCode = (t) => ({ PHX: 'PHO', BKN: 'BRK', CHA: 'CHO', WSH: 'WAS', SA: 'SAS', GS: 'GSW', NY: 'NYK', NO: 'NOP', UTAH: 'UTA' }[t] || t);
+          const bbrCode = (t) => (typeof state !== 'undefined' && (state.activeSport === 'nfl' || state.activeSport === 'cfb' || state.activeSport === 'soccer')) ? t : ({ PHX: 'PHO', BKN: 'BRK', CHA: 'CHO', WSH: 'WAS', SA: 'SAS', GS: 'GSW', NY: 'NYK', NO: 'NOP', UTAH: 'UTA' }[t] || t);
           const awBbr = bbrCode(awayT);
           const hmBbr = bbrCode(homeT);
           const awSlug = encodeURIComponent(aw.name || awayT);
@@ -6391,7 +6391,7 @@
           <div class="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-emerald-300">LIVE &bull; Master Engine Active</div>
           <h4 class="text-xl font-extrabold text-white">${sportUpper} Game Read Engines 1–4 — LIVE Above</h4>
           <p class="text-sm text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            Game Read Engines 1, 2, and 3 are currently active exclusively for Basketball (<strong>NBA</strong>, <strong>WNBA</strong>, and <strong>NCAAB</strong>).
+            
             Your <strong>${sportUpper}</strong> Master Engine (Engines 1–4) is LIVE above inside Game Read.</p>
         </div>
       ` : `
@@ -7026,7 +7026,22 @@
     function computeHistoricalDossier(g, solvedLineStr) {
       const h = g.h2hDossier || null;
       const lineNum = parseFloat(String(solvedLineStr || '').replace(/[^0-9.]/g, '')) || g.projTotal;
-      const isUnder = (g.dkTotal || '').toUpperCase().includes('UNDER');
+      const _sp = String(g.sport || (typeof state !== 'undefined' && state.activeSport) || '').toLowerCase();
+      const _isFb = _sp === 'nfl' || _sp === 'cfb';
+      const _dkVal = parseFloat(String(g.dkTotal || '').replace(/[^0-9.]/g, '')) || Number(g.projTotal) || (_sp === 'cfb' ? 51.5 : 45.6);
+      let _fbTfg = null;
+      if (_isFb && typeof getFbMeta === 'function') {
+        const _tp = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase().split(' ')[0]);
+        const _aw = getFbMeta(_tp[0], _sp === 'cfb') || {};
+        const _hm = getFbMeta(_tp[1], _sp === 'cfb') || {};
+        const _pE = (v) => { const n = parseFloat(String(v || '').replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
+        const _expH = (_pE(_hm.offEpa) + _pE(_aw.defEpa)) / 2;
+        const _expA = (_pE(_aw.offEpa) + _pE(_hm.defEpa)) / 2;
+        const _base = _sp === 'cfb' ? 51.5 : 45.6;
+        const _plays = _sp === 'cfb' ? 72 : 65;
+        _fbTfg = +(_base + (_expH + _expA) * _plays).toFixed(1);
+      }
+      const isUnder = _fbTfg != null ? (_fbTfg < _dkVal) : (g.dkTotal || '').toUpperCase().includes('UNDER');
       const logs = (h && Array.isArray(h.logs) && h.logs.length) ? h.logs : buildFallbackH2hLogs(g);
       const totals = logs.map(l => Number(l.total) || g.projTotal);
       const h2hMean = +(totals.reduce((a, b) => a + b, 0) / totals.length).toFixed(1);
@@ -7034,7 +7049,7 @@
       const ceiling = Math.max(...totals);
       const volRange = +(ceiling - floor).toFixed(1);
       const volZone = volRange < 15 ? 'TIGHT' : volRange < 30 ? 'MODERATE' : 'HIGH VOLATILITY';
-      const blendedTotal = +(0.65 * g.projTotal + 0.35 * h2hMean).toFixed(1);
+      const blendedTotal = _fbTfg != null ? _fbTfg : +(0.65 * g.projTotal + 0.35 * h2hMean).toFixed(1);
       const floorCushion = +(isUnder ? (lineNum - ceiling) : (floor - lineNum)).toFixed(1);
       const hitCount = totals.filter(t => isUnder ? t < lineNum : t > lineNum).length;
       const pDos = computePaceDossier(g, logs);
@@ -7074,11 +7089,16 @@
       container.innerHTML = games.map(g => {
         const thresh = getTotalThreshold(g.id);
         const solved = solveTotalAtThreshold(g, thresh);
-        const isUnder = (g.dkTotal || '').toUpperCase().includes('UNDER');
-        const leanBadge = isUnder
-          ? `<span class="rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-300">UNDER LEAN</span>`
-          : `<span class="rounded-full bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-bold text-cyan-300">OVER / PACE</span>`;
         const dos = computeHistoricalDossier(g, solved.line);
+        const isUnder = dos.isUnder;
+        const _dkRef = parseFloat(String(g.dkTotal || '').replace(/[^0-9.]/g, '')) || Number(g.projTotal) || 45.6;
+        const _tDiff = +(dos.blendedTotal - _dkRef).toFixed(1);
+        const _spT = String(g.sport || (typeof state !== 'undefined' && state.activeSport) || '').toLowerCase();
+        const _sdT = _spT === 'cfb' ? 16.5 : 13.5;
+        const _pLean = typeof normCdf === 'function' ? ((isUnder ? normCdf((_dkRef - dos.blendedTotal) / _sdT) : (1 - normCdf((_dkRef - dos.blendedTotal) / _sdT))) * 100).toFixed(1) : '';
+        const leanBadge = isUnder
+          ? `<span class="rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-300">UNDER LEAN (${_tDiff} • ${_pLean}%)</span>`
+          : `<span class="rounded-full bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-bold text-cyan-300">OVER LEAN (+${Math.abs(_tDiff)} • ${_pLean}%)</span>`;
         const cushionCls = dos.floorCushion >= 0 ? 'text-emerald-400' : 'text-amber-300';
         const stInfo = getGameStatusInfo(g);
         const tParts = String(g.matchup || '').split('@').map(s => s.trim().toUpperCase());
