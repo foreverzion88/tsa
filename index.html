@@ -2483,15 +2483,7 @@
       const todB = document.getElementById('todayBtn');
       const tomB = document.getElementById('tomorrowBtn');
       const nextB = document.getElementById('nextDayBtn');
-      if (isSoc) {
-        const ri = getSoccerRoundInfo(state.selectedDate, state.soccerLeague || 'all');
-        const shortT = ri.term === 'Matchday' ? 'MD' : 'MW';
-        if (prevB) prevB.innerHTML = `&larr; ${shortT} ${Math.max(1, ri.num - 1)}`;
-        if (yestB) yestB.textContent = `${ri.term} ${Math.max(1, ri.num - 1)}`;
-        if (todB) todB.textContent = `${ri.term} ${ri.num}`;
-        if (tomB) tomB.textContent = `${ri.term} ${ri.num + 1}`;
-        if (nextB) nextB.innerHTML = `${shortT} ${ri.num + 1} &rarr;`;
-      } else if (isFbWk) {
+      if (isFbWk) {
         if (prevB) prevB.innerHTML = `&larr; Week ${Math.max(1, wk - 1)}`;
         if (yestB) yestB.textContent = `Week ${Math.max(1, curWk - 1)}`;
         if (todB) todB.textContent = `Week ${curWk}`;
@@ -2507,7 +2499,7 @@
     }
 
     function renderScheduleSlab() {
-      const isWk = ['nfl', 'cfb', 'soccer'].includes(state.scheduleSport);
+      const isWk = ['nfl', 'cfb'].includes(state.scheduleSport);
       const wk = getScheduleWeekNumber(state.selectedDate);
       syncScheduleNavLabels();
       const socLgObj = typeof SOCCER_LEAGUES_META !== 'undefined' ? SOCCER_LEAGUES_META.find(l => l.id === (state.soccerLeague || 'all')) : null;
@@ -2515,7 +2507,7 @@
       const sportTitle = state.scheduleSport === 'all' ? 'All Sports (Chronological)'
         : state.scheduleSport === 'nfl' ? `NFL Week ${wk}`
         : state.scheduleSport === 'cfb' ? `CFB Week ${wk}`
-        : state.scheduleSport === 'soccer' ? `${socLgObj && socLgObj.id !== 'all' ? socLgObj.label : 'Soccer'} ${socRound.label}`
+        : state.scheduleSport === 'soccer' ? `${socLgObj && socLgObj.id !== 'all' ? socLgObj.label : 'Soccer'} (${formatDisplayDate(state.selectedDate)})`
         : state.scheduleSport.toUpperCase();
       document.getElementById('scheduleTitle').textContent = `${sportTitle} Schedule & Scores`;
 
@@ -2611,7 +2603,7 @@
           ? `<span class="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">FINAL ${g.awayScore ?? 0}-${g.homeScore ?? 0}</span>`
           : isLive
             ? `<span class="rounded bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-[10px] font-bold text-rose-300">LIVE ${g.awayScore ?? 0}-${g.homeScore ?? 0}</span>`
-            : `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">${isSocSched ? `MW ${getSoccerRoundInfo(state.selectedDate, state.soccerLeague || 'all').num} • ` : (isWk ? `Wk ${wk} • ` : '')}${g.time || 'TBD'}</span>`;
+            : `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">${(g.gameDate ? formatDisplayDate(g.gameDate) : formatDisplayDate(state.selectedDate))} &bull; ${isWk ? `Wk ${wk} &bull; ` : ''}${g.time || 'TBD'}</span>`;
 
         const awDispS = getDisplayTeamName(awayT, cardSport);
         const hmDispS = getDisplayTeamName(homeT, cardSport);
@@ -6557,7 +6549,7 @@
           <div data-ml-gid="${g.id}" class="ml-card cursor-pointer rounded-xl border ${cardBorder} bg-slate-900/75 hover:border-cyan-400/70 hover:bg-slate-900 p-4 space-y-3 transition font-sans">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-                <span>${g.time || ''}</span>
+                <span>${formatDisplayDate(g.gameDate || state.selectedDate)}${g.time ? ` &bull; ${g.time}` : ''}</span>
                 ${stInfo.badgeHtml}
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
